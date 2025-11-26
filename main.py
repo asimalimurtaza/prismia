@@ -103,4 +103,9 @@ class AgentQuery(BaseModel):
 @app.post("/agent")
 async def agent_route(request: AgentQuery):
     response = agent(request.query)
-    return {"response": response}
+    # Convert non-serializable objects to plain text
+    safe_response = str(response)
+
+    print(f"Agent response: {safe_response}")
+    return {"response": safe_response}
+
