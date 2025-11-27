@@ -91,21 +91,104 @@
 #             "response": f"An error occurred: {str(e)}",
 #             "history": error_history_for_frontend
 #         }
+
+
+# from fastapi import FastAPI
+# from pydantic import BaseModel
+# from agents.agent import agent  # Import your agent function
+
+# app = FastAPI()
+
+# class AgentQuery(BaseModel):
+#     query: str
+
+# @app.post("/agent")
+# async def agent_route(request: AgentQuery):
+#     response = agent(request.query)
+#     # Convert non-serializable objects to plain text
+#     safe_response = str(response)
+
+#     print(f"Agent response: {safe_response}")
+#     return {"response": safe_response}
+
+
 from fastapi import FastAPI
 from pydantic import BaseModel
-from agents.agent import agent  # Import your agent function
+from agent_templates.hr_agent import HRAgentGraph
+from langchain_groq import ChatGroq
+from langchain_core.messages import HumanMessage, AIMessage, SystemMessage
+import os
+import dotenv
 
-app = FastAPI()
-
+#request schema
 class AgentQuery(BaseModel):
     query: str
 
-@app.post("/agent")
-async def agent_route(request: AgentQuery):
-    response = agent(request.query)
-    # Convert non-serializable objects to plain text
-    safe_response = str(response)
+# get the env var
+dotenv.load_dotenv()
 
-    print(f"Agent response: {safe_response}")
-    return {"response": safe_response}
+groq_api_key = os.getenv("GROQ_API_KEY")
+if not groq_api_key:
+    raise ValueError("GROQ_API_KEY is not set.")
 
+#model nameeeee
+MODEL = "llama-3.3-70b-versatile"
+
+app = FastAPI()
+
+#creating llm for agent
+llm = ChatGroq(
+    model=MODEL,
+    temperature=0.1,
+    max_tokens=None,
+    timeout=None,
+    max_retries=2,
+    # other params...
+)
+
+#initialising hr agent once with the llm
+hr_agent_graph = HRAgentGraph(llm).compile()
+
+
+# fastAPI endpoint
+@app.post("/agent/hr")
+async def run_hr_agent(request: AgentQuery):
+    #for converting user msg into LangChain compatible format
+    def convert_to_lc(msg):
+        role = msg["role"]
+        content = msg["content"]
+
+        if role == "user":
+            return HumanMessage(content=content)
+        elif role == "assistant":
+            return AIMessage(content=content)
+        elif role == "system":
+            return SystemMessage(content=content)
+        else:
+            raise ValueError(f"Unknown role: {role}")
+
+    # Build initial agent state
+    state = {
+        "messages": [
+            HumanMessage(content=request.query)
+        ],
+        "allowed_tools": [
+            "post_job_on_indeed",
+            "shortlist_candidates",
+            "schedule_interview",
+            "draft_offer_letter",
+        ],
+        "goal": None,
+        "tool_executed": False
+    }
+
+    # run the agent graph
+    result = hr_agent_graph.invoke(state)
+
+    # extract the final AI message
+    final_msg = result["messages"][-1].content
+
+    return {
+        "response": final_msg,
+        "full_state": result  # optional: send everything if you want
+    }
