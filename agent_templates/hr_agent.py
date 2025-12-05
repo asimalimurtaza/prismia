@@ -19,6 +19,7 @@ class HRAgentGraph(BaseAgentGraph):
         ]
         super().__init__(llm, tools)
 
+    # overriding goal_node to also filter tools based on user input, not optimal but simple way
     def goal_node(self, state):
         msgs = state["messages"]
         user_input = msgs[-1].content.lower()
@@ -36,6 +37,9 @@ class HRAgentGraph(BaseAgentGraph):
 
         if "job" in user_input:
             allowed.append("post_job_on_indeed")
+            
+        if "shortlist" in user_input:
+            allowed.append("shortlist_candidates")
 
         goal = f"The user's goal is to {user_input}"
 

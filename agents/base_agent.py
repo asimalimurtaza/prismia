@@ -17,7 +17,6 @@ class BaseAgentGraph:
         self.tools = tools
         self.react_agent = None
         self.graph = StateGraph(AgentState)
-
         self._register_base_nodes()
         self._wire_base_flow()
 
@@ -36,31 +35,32 @@ class BaseAgentGraph:
             "goal": msg.content.strip()
         }
 
-    def filter_tools_node(self, state: AgentState) -> AgentState:
-        goal = (state.get("goal") or "").lower()
+    # GENERIC TOOL FILTER NODE for Base AgentGraph, Right now its not needed in here
+    # def filter_tools_node(self, state: AgentState) -> AgentState:
+    #     goal = (state.get("goal") or "").lower()
 
-        tool_map = {
-            "post_job_on_indeed": ["post", "job", "hire", "opening"],
-            "shortlist_candidates": ["shortlist", "candidates"],
-            "schedule_interview": ["interview", "schedule"],
-            "draft_offer_letter": ["offer", "letter"],
-            "send_assessment": ["assessment", "test"]
-        }
+    #     tool_map = {
+    #         "post_job_on_indeed": ["post", "job", "hire", "opening"],
+    #         "shortlist_candidates": ["shortlist", "candidates"],
+    #         "schedule_interview": ["interview", "schedule"],
+    #         "draft_offer_letter": ["offer", "letter"],
+    #         "send_assessment": ["assessment", "test"]
+    #     }
 
-        allowed = []
+    #     allowed = []
 
-        for tool in self.tools:
-            name = tool.name
-            if any(k in goal for k in tool_map.get(name, [])):
-                allowed.append(name)
+    #     for tool in self.tools:
+    #         name = tool.name
+    #         if any(k in goal for k in tool_map.get(name, [])):
+    #             allowed.append(name)
 
-        if not allowed:
-            allowed = ["schedule_interview"]  # hard fallback
+    #     if not allowed:
+    #         allowed = []  # hard fallback to no tools
 
-        return {
-            **state,
-            "allowed_tools": allowed
-        }
+    #     return {
+    #         **state,
+    #         "allowed_tools": allowed
+    #     }
 
     # GENERIC TOOL CALL NODE
     def tool_call_node(self, state: AgentState) -> AgentState:
@@ -113,12 +113,13 @@ class BaseAgentGraph:
             **state,
             "messages": msgs + executed_messages,
             "tool_executed": True,
-            "allowed_tools": [],  # reset allowed tools
+            "allowed_tools": [],  # reset allowed tools after tool execution
         }
-        
-    def _dynamic_agent_node(self, state: AgentState) -> AgentState:
+
+    # GENERIC DYNAMIC AGENT NODE for filtering tools
+    def dynamic_agent_node(self, state: AgentState) -> AgentState:
         allowed = state.get("allowed_tools", [])
-        
+
         filtered_tools = [
             t for t in self.tools if t.name in allowed
         ]
@@ -126,10 +127,7 @@ class BaseAgentGraph:
         agent = create_react_agent(self.llm, filtered_tools)
         return agent.invoke(state)
 
-
-    
     # GENERIC FINAL SUMMARY NODE
-
     def summary_node(self, state: AgentState) -> AgentState:
         msgs = state["messages"]
         goal = state.get("goal", "the task")
@@ -145,8 +143,9 @@ class BaseAgentGraph:
     # REGISTER NODES
     def _register_base_nodes(self):
         self.graph.add_node("extract_goal", self.goal_node)
-        self.graph.add_node("filter_tools", self.filter_tools_node)
-        self.graph.add_node("agent", self._dynamic_agent_node)
+        # no need for generic tool filter now
+        # self.graph.add_node("filter_tools", self.filter_tools_node)
+        self.graph.add_node("agent", self.dynamic_agent_node)
         self.graph.add_node("tool_handler", self.tool_call_node)
         self.graph.add_node("summarizer", self.summary_node)
         self.graph.set_entry_point("extract_goal")
@@ -158,15 +157,18 @@ class BaseAgentGraph:
         return "agent"
 
     def _wire_base_flow(self):
-        self.graph.add_edge("extract_goal", "filter_tools")
-        self.graph.add_edge("filter_tools", "agent")
-        self.graph.add_edge("agent", "tool_handler")
+        self.graph.add_edge("extract_goal", "agent")
+        # no need for generic tool filter now
+        # self.graph.add_edge("filter_tools", "agent")
 
+        self.graph.add_edge("agent", "tool_handler")
         # self.graph.add_conditional_edges(
         #     "tool_handler",
         #     self.routing,
         #     {"agent": "agent", "summarizer": "summarizer"}
         # )
+
+        # direct wiring without conditionals to stop infinite loops
         self.graph.add_edge("tool_handler", "summarizer")
         self.graph.add_edge("summarizer", END)
 

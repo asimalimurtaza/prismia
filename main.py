@@ -106,15 +106,11 @@ import os
 import dotenv
 
 # request schema
-
-
 class AgentQuery(BaseModel):
     query: str
 
-
 # get the env var
 dotenv.load_dotenv()
-
 groq_api_key = os.getenv("GROQ_API_KEY")
 if not groq_api_key:
     raise ValueError("GROQ_API_KEY is not set.")
@@ -131,12 +127,10 @@ llm = ChatGroq(
     max_tokens=None,
     timeout=None,
     max_retries=1,
-    # other params...
 )
 
 # initialising hr agent once with the llm
 hr_agent_graph = HRAgentGraph(llm).compile()
-
 
 # fastAPI endpoint
 @app.post("/agent/hr")
@@ -176,7 +170,6 @@ async def run_hr_agent(request: AgentQuery):
 
     # extract the final AI message
     final_msg = result["messages"][-1].content
-
     return {
         "response": final_msg,
         "full_state": result  # optional: send everything if you want
