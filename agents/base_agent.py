@@ -124,7 +124,7 @@ class BaseAgentGraph:
             t for t in self.tools if t.name in allowed
         ]
 
-        if not in filtered_tools:
+        if not filtered_tools:
             return {
                 **state,
                 "messages": state["messages"] + [AIMessage(content="No tools are allowed to be used at this time.")]
