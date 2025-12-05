@@ -7,19 +7,46 @@ from tools.tools import (
     send_assessment,
 )
 
+
 class HRAgentGraph(BaseAgentGraph):
     def __init__(self, llm):
         tools = [
+            schedule_interview,
+            send_assessment,
+            draft_offer_letter,
             post_job_on_indeed,
             shortlist_candidates,
-            schedule_interview,
-            draft_offer_letter,
         ]
         super().__init__(llm, tools)
 
-    # OPTIONAL: Override routing logic
+    def goal_node(self, state):
+        msgs = state["messages"]
+        user_input = msgs[-1].content.lower()
+
+        allowed = []
+
+        if "interview" in user_input:
+            allowed.append("schedule_interview")
+
+        if "assessment" in user_input:
+            allowed.append("send_assessment")
+
+        if "offer" in user_input:
+            allowed.append("draft_offer_letter")
+
+        if "job" in user_input:
+            allowed.append("post_job_on_indeed")
+
+        goal = f"The user's goal is to {user_input}"
+
+        return {
+            **state,
+            "goal": goal,
+            "allowed_tools": allowed,
+        }
+
     def routing(self, state):
-        # HR might sometimes loop tools again before summarizing
-        if state["tool_executed"]:
+        # Only allow summarizer if a tool was executed
+        if state.get("tool_executed"):
             return "summarizer"
         return "agent"
