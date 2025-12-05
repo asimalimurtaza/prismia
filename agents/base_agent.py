@@ -117,12 +117,18 @@ class BaseAgentGraph:
         }
 
     # GENERIC DYNAMIC AGENT NODE for filtering tools
-    def dynamic_agent_node(self, state: AgentState) -> AgentState:
+    def _dynamic_agent_node(self, state: AgentState) -> AgentState:
         allowed = state.get("allowed_tools", [])
 
         filtered_tools = [
             t for t in self.tools if t.name in allowed
         ]
+
+        if not in filtered_tools:
+            return {
+                **state,
+                "messages": state["messages"] + [AIMessage(content="No tools are allowed to be used at this time.")]
+            }
 
         agent = create_react_agent(self.llm, filtered_tools)
         return agent.invoke(state)
@@ -145,7 +151,7 @@ class BaseAgentGraph:
         self.graph.add_node("extract_goal", self.goal_node)
         # no need for generic tool filter now
         # self.graph.add_node("filter_tools", self.filter_tools_node)
-        self.graph.add_node("agent", self.dynamic_agent_node)
+        self.graph.add_node("agent", self._dynamic_agent_node)
         self.graph.add_node("tool_handler", self.tool_call_node)
         self.graph.add_node("summarizer", self.summary_node)
         self.graph.set_entry_point("extract_goal")
