@@ -35,7 +35,7 @@ class HRAgentGraph(BaseAgentGraph):
         intent = self.llm.with_structured_output(HRIntentOutput).invoke([
             {
                 "role": "system",
-                "content": "You are an HR agent that selects tools needed to fulfil user requests."
+                "content": "You are an HR agent that selects tools needed to fulfill user requests."
             },
             {
                 "role": "user",
@@ -44,9 +44,9 @@ class HRAgentGraph(BaseAgentGraph):
 
             Available tools:
             - schedule_interview(candidate_name)
-            - send_assessment(candidate_name, position)
-            - draft_offer_letter(candidate_name, role)
-            - post_job_on_indeed(job_title, description)
+            - send_assessment(candidate_name, assessment_type)
+            - draft_offer_letter(candidate_name, job_title)
+            - post_job_on_indeed(job_title, location)
             - shortlist_candidates(job_title)
 
             Return only the tools the user actually wants, and extract args.

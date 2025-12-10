@@ -56,6 +56,8 @@ async def run_hr_agent(request: AgentQuery):
         "messages": [
             HumanMessage(content=request.query)
         ],
+        # allowed_tools is intentionally initialized as an empty list.
+        # Tools are dynamically selected in the goal_node method based on the user's query.
         "allowed_tools": [],
         "goal": None,
         "tool_executed": False

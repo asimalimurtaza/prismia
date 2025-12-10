@@ -9,6 +9,7 @@ class AgentState(TypedDict):
     allowed_tools: List[str]
     goal: Optional[str]
     tool_executed: bool
+    intended_calls: List[dict]
 
 
 class BaseAgentGraph:
@@ -94,22 +95,11 @@ class BaseAgentGraph:
         filtered = [t for t in self.tools if t.name in allowed_tools]
         self.react_agent = create_react_agent(self.llm, filtered)
 
-    # GENERIC DYNAMIC AGENT NODE for filtering tools
     def _dynamic_agent_node(self, state: AgentState) -> AgentState:
-        allowed = state.get("allowed_tools", [])
+        if self.react_agent is None:
+            self.react_agent = create_react_agent(self.llm, self.tools)
 
-        filtered_tools = [
-            t for t in self.tools if t.name in allowed
-        ]
-
-        if not filtered_tools:
-            return {
-                **state,
-                "messages": state["messages"] + [AIMessage(content="No tools are allowed to be used at this time.")]
-            }
-
-        agent = create_react_agent(self.llm, filtered_tools)
-        return agent.invoke(state)
+        return self.react_agent.invoke(state)
 
     # GENERIC FINAL SUMMARY NODE
     def summary_node(self, state: AgentState) -> AgentState:
@@ -117,7 +107,7 @@ class BaseAgentGraph:
         goal = state.get("goal", "the task")
         summary = self.llm.invoke([
             *msgs,
-            HumanMessage(content=f"Summarize what was done to achieve: {goal}")
+            HumanMessage(content=f"Summarize in two three lines what was done to achieve: {goal}")
         ])
         return {
             **state,

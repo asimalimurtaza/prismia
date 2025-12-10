@@ -117,8 +117,6 @@ def generate_interview_questions(job_title: str) -> str:
         job_title (str): The job title for which to generate questions.
     Returns:
         str: A list of generated interview questions.   
-    print(f"Generating interview questions for '{job_title}'.")
-    return f"Generated interview questions for '{job_title}'."
     """
     print(f"Generating interview questions for '{job_title}'.")
     return f"Generated interview questions for '{job_title}'."
