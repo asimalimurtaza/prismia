@@ -1,4 +1,6 @@
 from agents.base_agent import BaseAgentGraph
+from typing import List, Optional
+from pydantic import BaseModel
 from tools.tools import (
     post_job_on_indeed,
     shortlist_candidates,
@@ -7,6 +9,13 @@ from tools.tools import (
     send_assessment,
 )
 
+class ToolIntent(BaseModel):
+    tool_name: str
+    args: dict
+
+class HRIntentOutput(BaseModel):
+    tools: List[ToolIntent]
+    summary_goal: str
 
 class HRAgentGraph(BaseAgentGraph):
     def __init__(self, llm):
@@ -19,38 +28,41 @@ class HRAgentGraph(BaseAgentGraph):
         ]
         super().__init__(llm, tools)
 
-    # overriding goal_node to also filter tools based on user input, not optimal but simple way
     def goal_node(self, state):
-        msgs = state["messages"]
-        user_input = msgs[-1].content.lower()
+        user_input = state["messages"][-1].content
 
-        allowed = []
+        # Ask LLM to classify the user's intention & required tools
+        intent = self.llm.with_structured_output(HRIntentOutput).invoke([
+            {
+                "role": "system",
+                "content": "You are an HR agent that selects tools needed to fulfil user requests."
+            },
+            {
+                "role": "user",
+                "content": f"""
+            User request: "{user_input}"
 
-        if "interview" in user_input:
-            allowed.append("schedule_interview")
+            Available tools:
+            - schedule_interview(candidate_name)
+            - send_assessment(candidate_name, position)
+            - draft_offer_letter(candidate_name, role)
+            - post_job_on_indeed(job_title, description)
+            - shortlist_candidates(job_title)
 
-        if "assessment" in user_input:
-            allowed.append("send_assessment")
+            Return only the tools the user actually wants, and extract args.
+            """
+            }
+        ])
 
-        if "offer" in user_input:
-            allowed.append("draft_offer_letter")
+        allowed = [t.tool_name for t in intent.tools]
 
-        if "job" in user_input:
-            allowed.append("post_job_on_indeed")
-            
-        if "shortlist" in user_input:
-            allowed.append("shortlist_candidates")
-
-        goal = f"The user's goal is to {user_input}"
+        # Rebuild agent with selected tools
+        self.rebuild_agent(allowed)
 
         return {
             **state,
-            "goal": goal,
+            "goal": intent.summary_goal,
             "allowed_tools": allowed,
+            "intended_calls": [t.dict() for t in intent.tools],
         }
 
-    def routing(self, state):
-        # Only allow summarizer if a tool was executed
-        if state.get("tool_executed"):
-            return "summarizer"
-        return "agent"
