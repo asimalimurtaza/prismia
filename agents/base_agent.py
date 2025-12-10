@@ -35,33 +35,6 @@ class BaseAgentGraph:
             "goal": msg.content.strip()
         }
 
-    # GENERIC TOOL FILTER NODE for Base AgentGraph, Right now its not needed in here
-    # def filter_tools_node(self, state: AgentState) -> AgentState:
-    #     goal = (state.get("goal") or "").lower()
-
-    #     tool_map = {
-    #         "post_job_on_indeed": ["post", "job", "hire", "opening"],
-    #         "shortlist_candidates": ["shortlist", "candidates"],
-    #         "schedule_interview": ["interview", "schedule"],
-    #         "draft_offer_letter": ["offer", "letter"],
-    #         "send_assessment": ["assessment", "test"]
-    #     }
-
-    #     allowed = []
-
-    #     for tool in self.tools:
-    #         name = tool.name
-    #         if any(k in goal for k in tool_map.get(name, [])):
-    #             allowed.append(name)
-
-    #     if not allowed:
-    #         allowed = []  # hard fallback to no tools
-
-    #     return {
-    #         **state,
-    #         "allowed_tools": allowed
-    #     }
-
     # GENERIC TOOL CALL NODE
     def tool_call_node(self, state: AgentState) -> AgentState:
         msgs = state["messages"]
@@ -115,14 +88,25 @@ class BaseAgentGraph:
             "tool_executed": True,
             "allowed_tools": [],  # reset allowed tools after tool execution
         }
+        
+    def rebuild_agent(self, allowed_tools: list):
+        """Recreate the ReAct agent with a filtered set of tools."""
+        filtered = [t for t in self.tools if t.name in allowed_tools]
+        self.react_agent = create_react_agent(self.llm, filtered)
 
     # GENERIC DYNAMIC AGENT NODE for filtering tools
-    def dynamic_agent_node(self, state: AgentState) -> AgentState:
+    def _dynamic_agent_node(self, state: AgentState) -> AgentState:
         allowed = state.get("allowed_tools", [])
 
         filtered_tools = [
             t for t in self.tools if t.name in allowed
         ]
+
+        if not filtered_tools:
+            return {
+                **state,
+                "messages": state["messages"] + [AIMessage(content="No tools are allowed to be used at this time.")]
+            }
 
         agent = create_react_agent(self.llm, filtered_tools)
         return agent.invoke(state)
@@ -143,9 +127,7 @@ class BaseAgentGraph:
     # REGISTER NODES
     def _register_base_nodes(self):
         self.graph.add_node("extract_goal", self.goal_node)
-        # no need for generic tool filter now
-        # self.graph.add_node("filter_tools", self.filter_tools_node)
-        self.graph.add_node("agent", self.dynamic_agent_node)
+        self.graph.add_node("agent", self._dynamic_agent_node)
         self.graph.add_node("tool_handler", self.tool_call_node)
         self.graph.add_node("summarizer", self.summary_node)
         self.graph.set_entry_point("extract_goal")
@@ -158,17 +140,7 @@ class BaseAgentGraph:
 
     def _wire_base_flow(self):
         self.graph.add_edge("extract_goal", "agent")
-        # no need for generic tool filter now
-        # self.graph.add_edge("filter_tools", "agent")
-
         self.graph.add_edge("agent", "tool_handler")
-        # self.graph.add_conditional_edges(
-        #     "tool_handler",
-        #     self.routing,
-        #     {"agent": "agent", "summarizer": "summarizer"}
-        # )
-
-        # direct wiring without conditionals to stop infinite loops
         self.graph.add_edge("tool_handler", "summarizer")
         self.graph.add_edge("summarizer", END)
 
