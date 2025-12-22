@@ -7,6 +7,12 @@ from tools.tools import (
     schedule_interview,
     draft_offer_letter,
     send_assessment,
+    post_job_on_linkedin,
+    screen_resumes,
+    conduct_background_check,
+    send_rejection_email,   
+    onboard_new_hire,
+    generate_interview_questions
 )
 
 class ToolIntent(BaseModel):
@@ -25,6 +31,12 @@ class HRAgentGraph(BaseAgentGraph):
             draft_offer_letter,
             post_job_on_indeed,
             shortlist_candidates,
+            post_job_on_linkedin,
+            screen_resumes,
+            conduct_background_check,
+            send_rejection_email,
+            onboard_new_hire,
+            generate_interview_questions
         ]
         super().__init__(llm, tools)
 
@@ -48,6 +60,12 @@ class HRAgentGraph(BaseAgentGraph):
             - draft_offer_letter(candidate_name, job_title)
             - post_job_on_indeed(job_title, location)
             - shortlist_candidates(job_title)
+            - post_job_on_linkedin(job_title, location)
+            - screen_resumes(job_title)
+            - conduct_background_check(candidate_name)
+            - send_rejection_email(candidate_name)
+            - onboard_new_hire(candidate_name, start_date)
+            - generate_interview_questions(job_title)
 
             Return only the tools the user actually wants, and extract args.
             """
