@@ -111,19 +111,19 @@ def update_candidate(
 
 
 @tool
-def delete_candidate(candidate_id: int) -> str:
+def delete_candidate(candidate_email: str) -> str:
     """
     Deletes a candidate from the database.
     """
     db = next(get_db())
-    candidate = db.query(Candidate).filter(Candidate.id == candidate_id).first()
+    candidate = db.query(Candidate).filter(Candidate.email == candidate_email).first()
 
     if not candidate:
         return "Candidate not found."
 
     db.delete(candidate)
     db.commit()
-    return f"Candidate {candidate_id} deleted successfully."
+    return f"Candidate {candidate_email} deleted successfully."
 
 
 @tool
@@ -163,7 +163,6 @@ def search_candidates_by_status(status: str) -> list:
 
     return [
         {
-            "id": c.id,
             "name": f"{c.first_name} {c.last_name}",
             "email": c.email,
             "status": c.status
@@ -172,37 +171,37 @@ def search_candidates_by_status(status: str) -> list:
     ]
 
 
-@tool
-def bulk_add_candidates(candidates: list) -> str:
-    """
-    Adds multiple candidates to the database.
-    Expects a list of dicts from parse_candidate_file.
-    """
-    db = next(get_db())
-    created = 0
+# @tool
+# def bulk_add_candidates(candidates: list) -> str:
+#     """
+#     Adds multiple candidates to the database.
+#     Expects a list of dicts from parse_candidate_file.
+#     """
+#     db = next(get_db())
+#     created = 0
 
-    for c in candidates:
-        if not c.get("email"):
-            continue
+#     for c in candidates:
+#         if not c.get("email"):
+#             continue
 
-        exists = db.query(Candidate).filter(
-            Candidate.email == c["email"]
-        ).first()
+#         exists = db.query(Candidate).filter(
+#             Candidate.email == c["email"]
+#         ).first()
 
-        if exists:
-            continue
+#         if exists:
+#             continue
 
-        new_candidate = Candidate(
-            first_name=c.get("first_name"),
-            last_name=c.get("last_name"),
-            email=c.get("email"),
-            phone=c.get("phone")
-        )
-        db.add(new_candidate)
-        created += 1
+#         new_candidate = Candidate(
+#             first_name=c.get("first_name"),
+#             last_name=c.get("last_name"),
+#             email=c.get("email"),
+#             phone=c.get("phone")
+#         )
+#         db.add(new_candidate)
+#         created += 1
 
-    db.commit()
-    return f"{created} candidates added successfully."
+#     db.commit()
+#     return f"{created} candidates added successfully."
 
 
 @tool

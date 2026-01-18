@@ -123,16 +123,20 @@ class BaseAgentGraph:
     def summary_node(self, state: AgentState) -> AgentState:
         msgs = state["messages"]
         goal = state.get("goal", "the task")
-        summary = self.llm.invoke([
-            *msgs,
-            HumanMessage(
-                content=f"Summarize in two three lines what was done to achieve: {goal}")
-        ])
+
+        # Generate summary only if there were tools executed
+        if state.get("tool_executed", False):
+            summary_msg = self.llm.invoke([
+                *msgs,
+                HumanMessage(content=f"Summarize in 2-3 lines what was done to achieve: {goal}")
+            ])
+            msgs.append(summary_msg)
+
+        # Keep all previous messages, including tool results
         return {
             **state,
-            "messages": msgs + [summary]
+            "messages": msgs
         }
-
     # REGISTER NODES
     def _register_base_nodes(self):
         self.graph.add_node("extract_goal", self.goal_node)

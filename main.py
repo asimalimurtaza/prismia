@@ -69,9 +69,19 @@ async def run_hr_agent(request: AgentQuery):
     # run the agent graph
     result = hr_agent_graph.invoke(state)
 
-    # extract the final AI message
-    final_msg = result["messages"][-1].content
+    def combine_tool_and_ai_messages(messages):
+        output_lines = []
+        for m in messages:
+            # check message type via attribute
+            if hasattr(m, "type") and m.type in ("ai", "tool"):
+                content = getattr(m, "content", "")
+                if content:
+                    output_lines.append(content)
+        return "\n".join(output_lines)
+
+    combined_content = combine_tool_and_ai_messages(result["messages"])
+
     return {
-        "response": final_msg,
-        "full_state": result  # optional: send everything if you want
+        "response": combined_content,  # full merged content
+        "full_state": result
     }
