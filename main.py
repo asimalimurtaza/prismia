@@ -5,6 +5,8 @@ from langchain_groq import ChatGroq
 from langchain_core.messages import HumanMessage, AIMessage, SystemMessage
 import os
 import dotenv
+from routes.hr import router as hr_router
+
 
 # request schema
 class AgentQuery(BaseModel):
@@ -20,6 +22,7 @@ if not groq_api_key:
 MODEL = "llama-3.3-70b-versatile"
 
 app = FastAPI()
+app.include_router(hr_router)
 
 # creating llm for agent
 llm = ChatGroq(
@@ -56,16 +59,12 @@ async def run_hr_agent(request: AgentQuery):
         "messages": [
             HumanMessage(content=request.query)
         ],
-        # allowed_tools is intentionally initialized as an empty list.
-        # Tools are dynamically selected in the goal_node method based on the user's query.
         "allowed_tools": [],
         "goal": None,
-        "tool_executed": False
+        "tool_executed": False,
+        "intended_calls": [],
+        "workflow": None
     }
-    
-
-    
-    
     
     # run the agent graph
     result = hr_agent_graph.invoke(state)

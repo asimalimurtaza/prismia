@@ -1,0 +1,18 @@
+# name: schedule_interview
+# description: "Workflow to schedule an interview for a candidate."
+# steps:
+#   - id: get_candidate_details
+#     type: tool
+#     tool_name: get_candidate
+#     args:
+#       candidate_id: "{{ candidate_id }}"
+#     output: candidate_details
+
+#   - id: schedule_interview_tool
+#     type: tool
+#     tool_name: schedule_interview_tool
+#     args:
+#       candidate_id: "{{ candidate_id }}"
+#       interviewer_id: "{{ interviewer_id }}"
+#       date_time: "{{ date_time }}"
+#     output: interview_confirmation

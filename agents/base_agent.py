@@ -10,6 +10,7 @@ class AgentState(TypedDict):
     goal: Optional[str]
     tool_executed: bool
     intended_calls: List[dict]
+    agent_ran: bool  # new
 
 
 class BaseAgentGraph:
@@ -46,16 +47,27 @@ class BaseAgentGraph:
 
         allowed = state["allowed_tools"]
         executed_messages = []
+        executed = state.get("executed_tools", [])
 
         for call in last.tool_calls:
             tool_name = call["name"]
             args = call["args"]
 
             if tool_name not in allowed:
-
                 executed_messages.append(
                     ToolMessage(
                         content=f"Tool '{tool_name}' not allowed. Replan.",
+                        name=tool_name,
+                        tool_call_id=call["id"]
+                    )
+                )
+                continue
+
+            if tool_name in executed:
+                # Skip tools already executed
+                executed_messages.append(
+                    ToolMessage(
+                        content=f"Tool '{tool_name}' already executed.",
                         name=tool_name,
                         tool_call_id=call["id"]
                     )
@@ -73,6 +85,7 @@ class BaseAgentGraph:
                         tool_call_id=call["id"]
                     )
                 )
+                executed.append(tool_name)  # mark as executed
 
             except Exception as e:
                 executed_messages.append(
@@ -86,20 +99,25 @@ class BaseAgentGraph:
         return {
             **state,
             "messages": msgs + executed_messages,
-            "tool_executed": True,
-            "allowed_tools": [],  # reset allowed tools after tool execution
+            "executed_tools": executed,
+            "tool_executed": True
         }
-        
+
     def rebuild_agent(self, allowed_tools: list):
         """Recreate the ReAct agent with a filtered set of tools."""
         filtered = [t for t in self.tools if t.name in allowed_tools]
         self.react_agent = create_react_agent(self.llm, filtered)
 
     def _dynamic_agent_node(self, state: AgentState) -> AgentState:
+        if state.get("agent_ran"):
+            return state  # already invoked, prevent recursion
+
         if self.react_agent is None:
             self.react_agent = create_react_agent(self.llm, self.tools)
 
-        return self.react_agent.invoke(state)
+        new_state = dict(state)
+        new_state["agent_ran"] = True  # mark as invoked
+        return self.react_agent.invoke(new_state)
 
     # GENERIC FINAL SUMMARY NODE
     def summary_node(self, state: AgentState) -> AgentState:
@@ -107,7 +125,8 @@ class BaseAgentGraph:
         goal = state.get("goal", "the task")
         summary = self.llm.invoke([
             *msgs,
-            HumanMessage(content=f"Summarize in two three lines what was done to achieve: {goal}")
+            HumanMessage(
+                content=f"Summarize in two three lines what was done to achieve: {goal}")
         ])
         return {
             **state,
