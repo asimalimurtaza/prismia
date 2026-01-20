@@ -15,6 +15,17 @@ from tools.tools import (
     generate_interview_questions
 )
 
+from tools.hr_agent.db_crud_tools import (
+    fetch_candidate_details,
+    add_candidate_agent,
+    update_candidate,
+    delete_candidate,
+    candidate_exists,
+    count_candidates,
+    search_candidates_by_status,
+    list_candidates,
+)
+
 class ToolIntent(BaseModel):
     tool_name: str
     args: dict
@@ -36,7 +47,15 @@ class HRAgentGraph(BaseAgentGraph):
             conduct_background_check,
             send_rejection_email,
             onboard_new_hire,
-            generate_interview_questions
+            generate_interview_questions,
+            fetch_candidate_details,
+            add_candidate_agent,
+            update_candidate,
+            delete_candidate,
+            candidate_exists,
+            count_candidates,
+            search_candidates_by_status,
+            list_candidates,
         ]
         super().__init__(llm, tools)
 
@@ -66,6 +85,14 @@ class HRAgentGraph(BaseAgentGraph):
             - send_rejection_email(candidate_name)
             - onboard_new_hire(candidate_name, start_date)
             - generate_interview_questions(job_title)
+            - fetch_candidate_details(candidate_id)
+            - add_candidate_agent(first_name, last_name, email, phone, status)
+            - update_candidate(email, first_name, last_name, phone, status)
+            - delete_candidate(candidate_email)
+            - candidate_exists(email)
+            - count_candidates()
+            - search_candidates_by_status(status)
+            - list_candidates()
 
             Return only the tools the user actually wants, and extract args.
             """
@@ -83,4 +110,3 @@ class HRAgentGraph(BaseAgentGraph):
             "allowed_tools": allowed,
             "intended_calls": [t.dict() for t in intent.tools],
         }
-

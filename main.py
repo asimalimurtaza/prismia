@@ -5,6 +5,8 @@ from langchain_groq import ChatGroq
 from langchain_core.messages import HumanMessage, AIMessage, SystemMessage
 import os
 import dotenv
+from routes.hr import router as hr_router
+
 
 # request schema
 class AgentQuery(BaseModel):
@@ -20,6 +22,7 @@ if not groq_api_key:
 MODEL = "llama-3.3-70b-versatile"
 
 app = FastAPI()
+app.include_router(hr_router)
 
 # creating llm for agent
 llm = ChatGroq(
@@ -56,23 +59,29 @@ async def run_hr_agent(request: AgentQuery):
         "messages": [
             HumanMessage(content=request.query)
         ],
-        # allowed_tools is intentionally initialized as an empty list.
-        # Tools are dynamically selected in the goal_node method based on the user's query.
         "allowed_tools": [],
         "goal": None,
-        "tool_executed": False
+        "tool_executed": False,
+        "intended_calls": [],
+        "workflow": None
     }
-    
-
-    
-    
     
     # run the agent graph
     result = hr_agent_graph.invoke(state)
 
-    # extract the final AI message
-    final_msg = result["messages"][-1].content
+    def combine_tool_and_ai_messages(messages):
+        output_lines = []
+        for m in messages:
+            # check message type via attribute
+            if hasattr(m, "type") and m.type in ("ai", "tool"):
+                content = getattr(m, "content", "")
+                if content:
+                    output_lines.append(content)
+        return "\n".join(output_lines)
+
+    combined_content = combine_tool_and_ai_messages(result["messages"])
+
     return {
-        "response": final_msg,
-        "full_state": result  # optional: send everything if you want
+        "response": combined_content,  # full merged content
+        "full_state": result
     }
