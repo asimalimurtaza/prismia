@@ -1,12 +1,13 @@
+import uuid
+
 from fastapi import FastAPI
 from pydantic import BaseModel
-from agent_templates.hr_agent import HRAgentGraph
+from agent_templates.new_hr_agent import HRAgent
 from langchain_groq import ChatGroq
-from langchain_core.messages import HumanMessage, AIMessage, SystemMessage
+from langchain_core.messages import HumanMessage
 import os
 import dotenv
-from routes.hr import router as hr_router
-
+from routes.hr_chat import router as hr_router
 
 # request schema
 class AgentQuery(BaseModel):
@@ -18,9 +19,8 @@ groq_api_key = os.getenv("GROQ_API_KEY")
 if not groq_api_key:
     raise ValueError("GROQ_API_KEY is not set.")
 
-# model nameeeee
+# model name
 MODEL = "llama-3.3-70b-versatile"
-
 app = FastAPI()
 app.include_router(hr_router)
 
@@ -33,39 +33,28 @@ llm = ChatGroq(
     max_retries=1,
 )
 
-# initialising hr agent once with the llm
-hr_agent = HRAgentGraph(llm)
+# initializing hr agent once with the llm
+hr_agent = HRAgent(llm)
 hr_agent_graph = hr_agent.compile()
 
 # fastAPI endpoint
 @app.post("/agent/hr")
 async def run_hr_agent(request: AgentQuery):
-    # for converting user msg into LangChain compatible format
-    def convert_to_lc(msg):
-        role = msg["role"]
-        content = msg["content"]
-
-        if role == "user":
-            return HumanMessage(content=content)
-        elif role == "assistant":
-            return AIMessage(content=content)
-        elif role == "system":
-            return SystemMessage(content=content)
-        else:
-            raise ValueError(f"Unknown role: {role}")
-
     # Build initial agent state
     state = {
         "messages": [
             HumanMessage(content=request.query)
         ],
+        "session_id": str(uuid.uuid4()),
         "allowed_tools": [],
         "goal": None,
         "tool_executed": False,
         "intended_calls": [],
-        "workflow": None
+        "agent_ran": False,
+        "tool_results": [],
+        "plan": None
     }
-    
+
     # run the agent graph
     result = hr_agent_graph.invoke(state)
 
