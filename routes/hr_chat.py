@@ -1,6 +1,8 @@
 from fastapi import APIRouter, UploadFile, File, HTTPException
+from starlette.responses import JSONResponse
 from utils.csv_parser import parse_candidates_csv
-from tools.hr_agent.db_crud_tools import insert_candidate  # use plain function
+from utils.any_file_parser import parse_files
+from tools.hr_chat.db_crud_tools import insert_candidate  # use plain function
 
 router = APIRouter(prefix="/hr", tags=["HR"])
 
@@ -33,3 +35,18 @@ async def upload_candidates(file: UploadFile = File(...)):
         "count": len(inserted),
         "status": "ok",
     }
+
+
+@router.post("/upload-files")
+async def upload_files(file: UploadFile = File(...)):
+    if not file.filename.endswith(".csv" or ".pdf" or ".docx"):
+        raise HTTPException(status_code=400, detail="Only CSV, PDF or Docx files allowed")
+
+    file_bytes = await file.read()
+
+    try:
+        content = parse_files(file_bytes)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    return JSONResponse(status_code=200, content=content)

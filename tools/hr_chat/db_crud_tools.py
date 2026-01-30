@@ -1,10 +1,10 @@
 from langchain_core.tools import tool
-from db.postgres import get_db
+from databases.postgres import get_db
 from models.hr_agent_models import Candidate
 import csv
 
 #done
-# plain DB function
+# plain DB function, don't touch this. this is not used by agent, its used by add candidates function below from files
 def insert_candidate(first_name: str, last_name: str, email: str, phone: str, status: str) -> str:
     db = next(get_db())
     new_candidate = Candidate(
@@ -17,6 +17,23 @@ def insert_candidate(first_name: str, last_name: str, email: str, phone: str, st
     db.add(new_candidate)
     db.commit()
     return f"Candidate {first_name} {last_name} added successfully."
+
+
+#done. this function uses above function to bulk insert. not an AGENT TOOL!
+def add_candidate(first_name: str, last_name: str, email: str, phone: str, status: str) -> str:
+    """
+    Adds a new candidate to the database.
+    Args:
+        first_name (str): The first name of the candidate.
+        last_name (str): The last name of the candidate.
+        email (str): The email of the candidate.
+        phone (str): The phone number of the candidate.
+        status (str): The status of the candidate.
+    Returns:
+        str: Confirmation message.
+    """
+    return insert_candidate(first_name, last_name, email, phone, status)
+
 
 #done
 @tool
@@ -35,7 +52,8 @@ def fetch_candidate_details(candidate_name: str) -> str:
     ).first()
     return f"Candidate Details: Name: {candidate.first_name} {candidate.last_name}, Email: {candidate.email}, Phone: {candidate.phone}, Status: {candidate.status}" if candidate else "Candidate not found."
 
-#done
+
+#done. this tool is used by agent to add candidate by prompt
 @tool 
 def add_candidate_agent(first_name: str, last_name: str, email: str, phone: str, status: str) -> str:
     """
@@ -60,22 +78,6 @@ def add_candidate_agent(first_name: str, last_name: str, email: str, phone: str,
     db.add(new_candidate)
     db.commit() 
     return f"Candidate {first_name} {last_name} added successfully."
-
-#done
-@tool 
-def add_candidate(first_name: str, last_name: str, email: str, phone: str, status: str) -> str:
-    """
-    Adds a new candidate to the database.
-    Args:
-        first_name (str): The first name of the candidate.
-        last_name (str): The last name of the candidate.
-        email (str): The email of the candidate.
-        phone (str): The phone number of the candidate.
-        status (str): The status of the candidate.
-    Returns:
-        str: Confirmation message.
-    """
-    return insert_candidate(first_name, last_name, email, phone, status)
 
 
 @tool
@@ -109,7 +111,7 @@ def update_candidate(
     db.commit()
     return f"Candidate {candidate.first_name} {candidate.last_name} updated successfully."
 
-
+#done
 @tool
 def delete_candidate(candidate_email: str) -> str:
     """
@@ -125,7 +127,7 @@ def delete_candidate(candidate_email: str) -> str:
     db.commit()
     return f"Candidate {candidate_email} deleted successfully."
 
-
+#done
 @tool
 def list_candidates(limit: int = 20, offset: int = 0) -> list:
     """
@@ -150,7 +152,7 @@ def list_candidates(limit: int = 20, offset: int = 0) -> list:
         for c in candidates
     ]
 
-
+#done
 @tool
 def search_candidates_by_status(status: str) -> list:
     """
@@ -170,40 +172,7 @@ def search_candidates_by_status(status: str) -> list:
         for c in candidates
     ]
 
-
-# @tool
-# def bulk_add_candidates(candidates: list) -> str:
-#     """
-#     Adds multiple candidates to the database.
-#     Expects a list of dicts from parse_candidate_file.
-#     """
-#     db = next(get_db())
-#     created = 0
-
-#     for c in candidates:
-#         if not c.get("email"):
-#             continue
-
-#         exists = db.query(Candidate).filter(
-#             Candidate.email == c["email"]
-#         ).first()
-
-#         if exists:
-#             continue
-
-#         new_candidate = Candidate(
-#             first_name=c.get("first_name"),
-#             last_name=c.get("last_name"),
-#             email=c.get("email"),
-#             phone=c.get("phone")
-#         )
-#         db.add(new_candidate)
-#         created += 1
-
-#     db.commit()
-#     return f"{created} candidates added successfully."
-
-
+#done
 @tool
 def candidate_exists(email: str) -> bool:
     """
@@ -212,7 +181,7 @@ def candidate_exists(email: str) -> bool:
     db = next(get_db())
     return db.query(Candidate).filter(Candidate.email == email).first() is not None
 
-
+#done
 @tool
 def count_candidates() -> int:
     """
@@ -220,3 +189,6 @@ def count_candidates() -> int:
     """
     db = next(get_db())
     return db.query(Candidate).count()
+
+
+
