@@ -1,45 +1,18 @@
+from langchain_core.messages import HumanMessage
 from langchain_core.tools import tool
 from databases.postgres import get_db
 from models.hr_agent_models import Candidate
 import csv
 
-#done
-# plain DB function, don't touch this. this is not used by agent, its used by add candidates function below from files
-def insert_candidate(first_name: str, last_name: str, email: str, phone: str, status: str) -> str:
-    db = next(get_db())
-    new_candidate = Candidate(
-        first_name=first_name,
-        last_name=last_name,
-        email=email,
-        phone=phone,
-        status=status
-    )
-    db.add(new_candidate)
-    db.commit()
-    return f"Candidate {first_name} {last_name} added successfully."
-
-
-#done. this function uses above function to bulk insert. not an AGENT TOOL!
-def add_candidate(first_name: str, last_name: str, email: str, phone: str, status: str) -> str:
-    """
-    Adds a new candidate to the database.
-    Args:
-        first_name (str): The first name of the candidate.
-        last_name (str): The last name of the candidate.
-        email (str): The email of the candidate.
-        phone (str): The phone number of the candidate.
-        status (str): The status of the candidate.
-    Returns:
-        str: Confirmation message.
-    """
-    return insert_candidate(first_name, last_name, email, phone, status)
+from tools.hr_chat.hr_general_util_functions import search_employees_in_db
+from workflows.chat_workflows.resume_screening_workflow import resume_workflow_app
 
 
 #done
 @tool
 def fetch_candidate_details(candidate_name: str) -> str:
     """
-   fwetches details of a candidate given their first name or last name or any name in between.
+    Fetches details of a candidate given their first name or last name or any name in between.
     Args:
         candidate_name (str): The name of the candidate.
     Returns:
@@ -195,5 +168,20 @@ def count_candidates() -> int:
     db = next(get_db())
     return db.query(Candidate).count()
 
-
-
+# tool for calling the resume screening workflow
+@tool
+def resume_screening_workflow(session_id, message) -> str:
+    """
+    Invokes the resume screening workflow with the given session ID and message.
+    Args:
+        session_id (str): The session identifier.
+        message (str): The user message to process.
+    Returns:
+        str: The result from the resume screening workflow.
+    """
+    initial_state = {
+        "session_id": session_id,
+        "messages": [HumanMessage(content=message)],  # user message
+    }
+    result = resume_workflow_app.invoke(initial_state)
+    return result
