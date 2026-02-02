@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 from pydantic import BaseModel
-from workflows.agent_chat_workflow import agent_app
+from workflows.chat_workflows.agent_chat_workflow import agent_app
 from langchain_core.messages import HumanMessage
 from routes.hr_chat import router as hr_router
 
