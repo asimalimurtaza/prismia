@@ -1,10 +1,9 @@
 from typing import TypedDict, List, Optional, Dict
 from pydantic import BaseModel
-from langchain_core.messages import BaseMessage, HumanMessage, AIMessage, ToolMessage
+from langchain_core.messages import BaseMessage, HumanMessage, ToolMessage
 from langgraph.graph import StateGraph, END
 from langchain.agents import create_agent
 from uuid import uuid4
-from databases.postgres import get_db
 
 from contexts.hr_chat_db_context import load_chat_context
 from tools.mock_tools import (
@@ -96,9 +95,6 @@ class HRAgent:
     # goal_node
     def goal_node(self, state: AgentState) -> AgentState:
         user_input = state["messages"][-1].content
-        # Load your HR chat context if needed
-        context_msgs = state["messages"]
-
         # Ask LLM to extract intent and map to tools
         intent = self.llm.with_structured_output(UserIntent).invoke([
             {
@@ -123,7 +119,7 @@ class HRAgent:
     - send_rejection_email(candidate_name)
     - onboard_new_hire(candidate_name, start_date)
     - generate_interview_questions(job_title)
-    - fetch_candidate_details(candidate_id)
+    - fetch_candidate_details(candidate_name)
     - add_candidate_agent(first_name, last_name, email, phone, status)
     - update_candidate(email, first_name, last_name, phone, status)
     - delete_candidate(candidate_email)

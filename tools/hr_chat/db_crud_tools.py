@@ -115,7 +115,12 @@ def update_candidate(
 @tool
 def delete_candidate(candidate_email: str) -> str:
     """
-    Deletes a candidate from the database.
+    Deletes a candidate from the database using email.
+
+    Args:
+        candidate_email (str): The email of the candidate to delete.
+    Returns:
+        str: Confirmation message.
     """
     db = next(get_db())
     candidate = db.query(Candidate).filter(Candidate.email == candidate_email).first()
