@@ -9,9 +9,6 @@ from langgraph.prebuilt import ToolNode
 
 from tools.hr_chat.resume_screening_tools import (
     fetch_resumes,           # fetch resumes from local folder / email
-    extract_resume_content,  # parse PDF/DOCX/TXT to structured text
-    rank_resumes,            # score resumes based on skills/projects/experience
-    store_ranked_resumes     # store ranking & structured data in DB
 )
 
 # CONSTANTS
@@ -21,18 +18,32 @@ dotenv.load_dotenv()
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 if not GROQ_API_KEY:
     raise ValueError("GROQ_API_KEY is not set.")
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+if not GEMINI_API_KEY:
+    raise ValueError("GEMINI_API_KEY is not set.")
+
 
 # TOOLS
-tools = [fetch_resumes, extract_resume_content, rank_resumes, store_ranked_resumes]
+tools = [fetch_resumes]
 
 # LLM MODEL
-model = ChatGroq(
+modelGROQ = ChatGroq(
     model=MODEL,
     temperature=0.1,
     max_tokens=None,
     timeout=None,
     max_retries=1,
 ).bind_tools(tools)
+
+# modelGemini = ChatGoogleGenerativeAI(
+#     model="gemini-3-pro-preview",
+#     temperature=0.7,  # Gemini 3.0+ defaults to 1.0
+#     max_tokens=None,
+#     timeout=None,
+#     max_retries=2,
+#     # other params...
+# ).bind_tools(tools)
+
 
 # AGENT STATE
 class ResumeWorkflowState(TypedDict):
@@ -62,15 +73,15 @@ def resume_agent_node(state: ResumeWorkflowState) -> ResumeWorkflowState:
     system_prompt = SystemMessage(
         content="""
 You are a Resume Screening Agent.
-You help the user fetch resumes, extract content, rank them, and store results.
-Decide which tool to call next based on the user's request.
-Respond concisely and only call tools when needed.
+You help the user fetch resumes based on role.
+Decide which tool/tools to call next based on the user's request.
+Respond concisely and only call tools when needed. Any single tool in this process can also be called. 
 """
     )
 
     messages = [system_prompt] + MEMORY[session_id] + state["messages"]
-
-    response = model.invoke(messages)
+    # response = modelGROQ.invoke(messages)
+    response = modelGROQ.invoke(messages)
 
     # append current user message + assistant response to memory
     MEMORY[session_id].append({"role": "user", "content": state["messages"][-1].content})
@@ -101,11 +112,11 @@ def persist_memory(state: ResumeWorkflowState):
 # HISTORY SUMMARY
 def summarize_history(history: list) -> str:
     text = "\n".join([f"{m['role']}: {m['content']}" for m in history])
-    prompt = [
-        {"role": "system", "content": "Summarize the conversation so far. Max 200 tokens."},
-        {"role": "user", "content": text}
+    prompt_messages = [
+        SystemMessage(content="Summarize the conversation so far. Max 200 tokens."),
+        HumanMessage(content=text),
     ]
-    summary = model.invoke(prompt).content
+    summary = modelGROQ.invoke(prompt_messages).content
     return summary
 
 # BUILD GRAPH

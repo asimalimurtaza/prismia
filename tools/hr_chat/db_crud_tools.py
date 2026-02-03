@@ -1,11 +1,10 @@
+from typing import Dict, TypedDict
+
 from langchain_core.messages import HumanMessage
 from langchain_core.tools import tool
 from databases.postgres import get_db
 from models.hr_agent_models import Candidate
-import csv
-
-from tools.hr_chat.hr_general_util_functions import search_employees_in_db
-from workflows.chat_workflows.resume_screening_workflow import resume_workflow_app
+from workflows.chat_workflows.resume_screening_workflow import resume_workflow_app, ResumeWorkflowState
 
 
 #done
@@ -179,9 +178,9 @@ def resume_screening_workflow(session_id, message) -> str:
     Returns:
         str: The result from the resume screening workflow.
     """
-    initial_state = {
+    initial_state = ResumeWorkflowState({
         "session_id": session_id,
-        "messages": [HumanMessage(content=message)],  # user message
-    }
+        "messages": [HumanMessage(content=message)]
+    })
     result = resume_workflow_app.invoke(initial_state)
     return result
