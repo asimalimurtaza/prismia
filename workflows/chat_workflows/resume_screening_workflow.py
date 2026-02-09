@@ -8,7 +8,8 @@ from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode
 
 from tools.hr_chat.resume_screening_tools import (
-    fetch_resumes,           # fetch resumes from local folder / email
+    # fetch_resumes,
+    extract_resume_content
 )
 
 # CONSTANTS
@@ -24,7 +25,7 @@ if not GEMINI_API_KEY:
 
 
 # TOOLS
-tools = [fetch_resumes]
+tools = [extract_resume_content]
 
 # LLM MODEL
 modelGROQ = ChatGroq(
@@ -73,7 +74,7 @@ def resume_agent_node(state: ResumeWorkflowState) -> ResumeWorkflowState:
     system_prompt = SystemMessage(
         content="""
 You are a Resume Screening Agent.
-You help the user fetch resumes based on role.
+You help the user extract text from resumes.
 Decide which tool/tools to call next based on the user's request.
 Respond concisely and only call tools when needed. Any single tool in this process can also be called. 
 """

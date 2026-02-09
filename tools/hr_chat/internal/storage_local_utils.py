@@ -1,4 +1,3 @@
-# internal/storage_local.py
 import os
 
 LOCAL_RESUME_DIR = "resumes"

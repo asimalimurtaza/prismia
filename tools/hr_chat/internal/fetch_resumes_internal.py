@@ -1,38 +1,15 @@
-from google_auth_httplib2 import Request
 from tools.hr_chat.internal.attachment_utils import extract_attachments
-from tools.hr_chat.internal.gmail_utils import gmail_search
-from tools.hr_chat.internal.storage_local import save_to_local
+from tools.hr_chat.internal.gmail_utils import gmail_search, load_gmail_creds
+from tools.hr_chat.internal.storage_local_utils import save_to_local
 from tools.hr_chat.internal.db_utils import save_resume_metadata
-from tools.hr_chat.internal.events import publish_resume_event
+from tools.hr_chat.internal.events_utils import publish_resume_event
 from pathlib import Path
-from google.oauth2.credentials import Credentials
-from google_auth_oauthlib.flow import InstalledAppFlow
-from googleapiclient.discovery import build
 from databases.mongo_db import db
+import os
 
-SCOPES = ["https://www.googleapis.com/auth/gmail.readonly"]
-
-def load_gmail_creds():
-    token_path = Path("token.json")
-
-    creds = None
-    if token_path.exists():
-        creds = Credentials.from_authorized_user_file(str(token_path), SCOPES)
-
-    if not creds or not creds.valid:
-        if creds and creds.expired and creds.refresh_token:
-            creds.refresh(Request())
-        else:
-            flow = InstalledAppFlow.from_client_secrets_file(
-                "client_secret.json", SCOPES
-            )
-            creds = flow.run_local_server(port=8080)
-
-        # Save the refreshed or newly created token
-        with open(token_path, "w") as f:
-            f.write(creds.to_json())
-
-    return creds
+SCOPE = os.getenv("SCOPES")
+SCOPES = [SCOPE]
+token_path = Path("token.json")
 
 def fetch_resumes(query: str) -> list:
     """
@@ -42,7 +19,7 @@ def fetch_resumes(query: str) -> list:
     Returns:
         List of stored resume metadata records.
     """
-    creds = load_gmail_creds()
+    creds = load_gmail_creds(SCOPES, token_path)
     # now you can run Gmail queries
     messages = gmail_search(creds, query)
     print(messages)

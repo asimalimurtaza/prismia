@@ -5,7 +5,7 @@ from langgraph.graph import StateGraph, END
 from langchain.agents import create_agent
 from uuid import uuid4
 
-from contexts.hr_chat_db_context import load_chat_context
+from contexts.hr_chat_context import load_chat_context
 from tools.mock_tools import (
     post_job_on_indeed,
     shortlist_candidates,
@@ -19,7 +19,7 @@ from tools.mock_tools import (
     onboard_new_hire,
     generate_interview_questions
 )
-from tools.hr_chat.db_crud_tools import (
+from tools.hr_chat.chat_general_tools import (
     fetch_candidate_details,
     add_candidate_agent,
     update_candidate,
@@ -29,7 +29,7 @@ from tools.hr_chat.db_crud_tools import (
     search_candidates_by_status,
     list_candidates,
 )
-from tools.hr_chat.hr_general_util_functions import insert_session, insert_message, insert_action
+from tools.hr_chat.internal.db_general_utils import insert_session, insert_message, insert_action
 
 
 # Structured output for tool + args
