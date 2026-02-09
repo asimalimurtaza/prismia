@@ -1,11 +1,9 @@
-# internal/db_utils.py
 from uuid import uuid4
 from datetime import datetime
 
 def save_resume_metadata(db, file_path: str, filename: str, email: str):
     """
     Save resume metadata into MongoDB.
-
     Args:
         db: A pymongo.Database instance
         file_path: Path where the file is stored
@@ -24,3 +22,5 @@ def save_resume_metadata(db, file_path: str, filename: str, email: str):
     db.resumes.insert_one(record)
 
     return record
+
+

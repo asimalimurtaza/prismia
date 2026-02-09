@@ -8,6 +8,3 @@ client = MongoClient(MONGO_URI)
 
 # DB and collections
 db = client["prismia"]
-agent_collection = db["agents_configs"]
-
-print(agent_collection.count_documents({}))

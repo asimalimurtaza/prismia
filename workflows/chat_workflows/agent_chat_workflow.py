@@ -7,10 +7,10 @@ from langchain_groq import ChatGroq
 from langgraph.graph import StateGraph
 from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode
-from tools.hr_chat.db_crud_tools import (add_candidate_agent,list_candidates, update_candidate,
-                                         delete_candidate, fetch_candidate_details,
-                                         candidate_exists, count_candidates,
-                                         search_candidates_by_status, resume_screening_workflow)
+from tools.hr_chat.chat_general_tools import (add_candidate_agent, list_candidates, update_candidate,
+                                              delete_candidate, fetch_candidate_details,
+                                              candidate_exists, count_candidates,
+                                              search_candidates_by_status, resume_screening_workflow)
 from stores.memory_store import MEMORY
 
 # CONSTANTS

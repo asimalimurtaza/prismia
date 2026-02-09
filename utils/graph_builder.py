@@ -1,14 +1,12 @@
 # import yaml
 # from langgraph.graph import StateGraph
-# from typing import List, Optional, TypedDict
+# from typing import List, Optional, TypedDict, Annotated, Sequence
 # from langchain_core.messages import BaseMessage, HumanMessage, AIMessage, ToolMessage
 # from langchain_core.tools import Tool
 # class AgentState(TypedDict):
-#     messages: List[BaseMessage]
-#     allowed_tools: List[str]
-#     goal: Optional[str]
-#     tool_executed: bool
-#     intended_calls: List[dict]
+#     session_id: str
+#     messages: Annotated[Sequence[BaseMessage], add_messages]
+#
 
 # def build_graph_from_yaml(yaml_path, agent_tools):
 #     with open(yaml_path) as f:
