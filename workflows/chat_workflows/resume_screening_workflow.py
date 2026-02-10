@@ -1,15 +1,16 @@
 import os
 from typing import TypedDict, Sequence, Annotated
 import dotenv
-from langchain_core.messages import BaseMessage, HumanMessage, AIMessage, ToolMessage, SystemMessage
+from langchain_core.messages import BaseMessage, HumanMessage, AIMessage, SystemMessage
 from langchain_groq import ChatGroq
 from langgraph.graph import StateGraph
 from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode
 
 from tools.hr_chat.resume_screening_tools import (
-    # fetch_resumes,
-    extract_resume_content
+    fetch_resumes_from_source,
+    parse_embed_resumes_content,
+    rank_score_resumes
 )
 
 # CONSTANTS
@@ -19,13 +20,9 @@ dotenv.load_dotenv()
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 if not GROQ_API_KEY:
     raise ValueError("GROQ_API_KEY is not set.")
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
-if not GEMINI_API_KEY:
-    raise ValueError("GEMINI_API_KEY is not set.")
-
 
 # TOOLS
-tools = [extract_resume_content]
+tools = [fetch_resumes_from_source, parse_embed_resumes_content]
 
 # LLM MODEL
 modelGROQ = ChatGroq(
@@ -35,16 +32,6 @@ modelGROQ = ChatGroq(
     timeout=None,
     max_retries=1,
 ).bind_tools(tools)
-
-# modelGemini = ChatGoogleGenerativeAI(
-#     model="gemini-3-pro-preview",
-#     temperature=0.7,  # Gemini 3.0+ defaults to 1.0
-#     max_tokens=None,
-#     timeout=None,
-#     max_retries=2,
-#     # other params...
-# ).bind_tools(tools)
-
 
 # AGENT STATE
 class ResumeWorkflowState(TypedDict):
@@ -74,14 +61,13 @@ def resume_agent_node(state: ResumeWorkflowState) -> ResumeWorkflowState:
     system_prompt = SystemMessage(
         content="""
 You are a Resume Screening Agent.
-You help the user extract text from resumes.
+You help the user rank/score resumes.
 Decide which tool/tools to call next based on the user's request.
 Respond concisely and only call tools when needed. Any single tool in this process can also be called. 
 """
     )
 
     messages = [system_prompt] + MEMORY[session_id] + state["messages"]
-    # response = modelGROQ.invoke(messages)
     response = modelGROQ.invoke(messages)
 
     # append current user message + assistant response to memory
