@@ -1,11 +1,8 @@
-from typing import Dict, TypedDict
-
 from langchain_core.messages import HumanMessage
 from langchain_core.tools import tool
 from databases.postgres import get_db
 from models.hr_agent_models import Candidate
 from workflows.chat_workflows.resume_screening_workflow import resume_workflow_app, ResumeWorkflowState
-
 
 #done
 @tool

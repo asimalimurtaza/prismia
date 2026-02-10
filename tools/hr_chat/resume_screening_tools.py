@@ -1,12 +1,15 @@
 from langchain_core.tools import tool
+from tools.hr_chat.internal.db_utils import get_resume_metadata, get_resume_embeddings, save_update_score_to_db
 from tools.hr_chat.internal.embeddings_utils import store_resume_embedding
 from tools.hr_chat.internal.fetch_resumes_internal import fetch_resumes as fetch_resumes_internal
 from tools.hr_chat.internal.llm_parser import convert_to_json_llm
 from tools.hr_chat.internal.resume_parser import parse_resume
+from tools.hr_chat.internal.resume_scoring_utils import rule_based_scoring, llm_based_scoring
+
 
 #done
 @tool
-def fetch_resumes(role: str) -> str:
+def fetch_resumes_from_source(role: str) -> str:
     """Fetch resumes related to a job role and store them locally.
     Args:
         role (str): The job role to fetch resumes for.
@@ -23,11 +26,13 @@ def fetch_resumes(role: str) -> str:
     return f"Fetched and stored {len(records)} resumes locally."
 
 @tool
-def extract_resume_content(): # parse PDF/DOCX/TXT to structured text
+def parse_embed_resumes_content(): # parse PDF/DOCX/TXT to structured text
     """
     Extracts content from resumes by parsing PDF, DOCX, or TXT files into structured text.
-    Args:        None/Optional parameters can be added for file paths or formats in the future.
-    Returns:        str: Confirmation message after extracting content.
+    Args:
+        None/Optional parameters can be added for file paths or formats in the future.
+    Returns:
+        str: Confirmation message after extracting content.
     """
     #parse resume file to text. you can enhance it to handle multiple formats and files in a directory
     resume_text = parse_resume("resumes/Resume__AsimAliMurtaza.pdf") #give path to resume file/files
@@ -41,14 +46,23 @@ def extract_resume_content(): # parse PDF/DOCX/TXT to structured text
     print(result)
 
 @tool
-def rank_resumes(): # score resumes based on skills/projects/experience
+def rank_score_resumes():
     """
-    Mocks ranking resumes based on skills, projects, and experience.
+    Ranks resumes based on a combination of rule-based scoring and LLM-based scoring.
+    Args:
+    None/Optional parameters can be added for specific candidate IDs or role descriptions in the future.
+    Returns:
+    str: Confirmation message after ranking resumes.
     """
-    print("Ranking resumes...")
-@tool
-def store_ranked_resumes(): #store ranking & structured data in DB
-    """
-    Mocks storing ranked resumes into the database.
-    """
-    print("Storing ranked resumes...")
+    candidate = {"candidate_id":"14cas945sdd","resume_id": "asasasasa", "role_description": "ASE"} #fetch candidate details from db and get resume_id for the candidate
+    resume_metadata = get_resume_metadata(candidate["resume_id"]) #fetch resume metadata from db for a candidate
+
+    embeddings = get_resume_embeddings(candidate["resume_id"])
+
+    rb_score = rule_based_scoring(resume_metadata, embeddings, candidate["role_description"])
+
+    llm_score = llm_based_scoring(resume_metadata, embeddings, candidate["role_description"])
+
+    result = save_update_score_to_db(candidate["candidate_id"], rb_score, llm_score);
+
+    print("Ranked resumes...")
