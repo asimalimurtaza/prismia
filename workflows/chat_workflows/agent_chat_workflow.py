@@ -2,7 +2,6 @@ import os
 from typing import TypedDict, Sequence, Annotated
 import dotenv
 from langchain_core.messages import BaseMessage, HumanMessage, AIMessage, ToolMessage, SystemMessage
-from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_groq import ChatGroq
 from langgraph.graph import StateGraph
 from langgraph.graph.message import add_messages
@@ -21,10 +20,6 @@ GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 if not GROQ_API_KEY:
     raise ValueError("GROQ_API_KEY is not set.")
 
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
-if not GEMINI_API_KEY:
-    raise ValueError("GEMINI_API_KEY is not set.")
-
 # TOOLS
 tools = [resume_screening_workflow, add_candidate_agent, list_candidates, update_candidate,
          delete_candidate, fetch_candidate_details, candidate_exists,
@@ -38,15 +33,6 @@ modelGROQ = ChatGroq(
     timeout=None,
     max_retries=1,
 ).bind_tools(tools)
-
-# modelGemini = ChatGoogleGenerativeAI(
-#     model="gemini-3-pro-preview",
-#     temperature=0.7,  # Gemini 3.0+ defaults to 1.0
-#     max_tokens=None,
-#     timeout=None,
-#     max_retries=2,
-#     # other params...
-# ).bind_tools(tools)
 
 # AGENT STATE
 class AgentState(TypedDict):
@@ -76,7 +62,6 @@ Use a tool only if necessary. Once done, respond concisely.
 
     # Incoming user message is already inside state["messages"]
     messages = [system_prompt] + MEMORY[session_id] + state["messages"]
-    # response = modelGROQ.invoke(messages)
     response = modelGROQ.invoke(messages)
 
     # Log assistant response
@@ -172,7 +157,6 @@ def summarize_history(history: list) -> str:
         {"role": "system", "content": "Summarize the conversation so far. Max 200 tokens."},
         {"role": "user", "content": text}
     ]
-    # summary = modelGROQ.invoke(prompt).content
     summary = modelGROQ.invoke(prompt).content
     return summary
 
