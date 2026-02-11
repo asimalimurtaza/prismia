@@ -34,10 +34,12 @@ modelGROQ = ChatGroq(
     max_retries=1,
 ).bind_tools(tools)
 
+
 # AGENT STATE
 class AgentState(TypedDict):
     session_id: str
     messages: Annotated[Sequence[BaseMessage], add_messages]
+
 
 # AGENT LOGIC
 def agent_node(state: AgentState) -> AgentState:
@@ -150,6 +152,7 @@ def persist_memory(state: AgentState):
     # insert_session(session_id, last_user_msg or "updated")
 
     return state
+
 
 def summarize_history(history: list) -> str:
     text = "\n".join([f"{m['role']}: {m['content']}" for m in history])
