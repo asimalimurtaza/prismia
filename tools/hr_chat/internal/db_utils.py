@@ -36,7 +36,13 @@ def get_resume_metadata(resume_id: str):
         The resume metadata record or None if not found
 
         """
-    return db.resumes.find_one({"_id": resume_id})
+    doc = db.resumes.find_one({"id": resume_id})
+    if not doc:
+        raise ValueError("Resume not found.")
+    return {
+        "file_name": doc["file_name"],
+        "text": doc.get("text", "")
+    }
 
 def get_resume_embeddings(resume_id: str):
     """
@@ -47,7 +53,13 @@ def get_resume_embeddings(resume_id: str):
     Returns:
         The resume embedding record or None if not found
     """
-    return db.resume_embeddings.find_one({"resume_id": resume_id})
+    doc = db.resume_embeddings.find_one(
+        {"resume_id": resume_id},
+        {"embedding": 1}
+    )
+    if not doc or "embedding" not in doc:
+        raise ValueError("Embedding missing for resume.")
+    return doc["embedding"]
 
 
 def save_update_score_to_db(candidate_id: str, rb_score: float, llm_score: float):
@@ -59,15 +71,17 @@ def save_update_score_to_db(candidate_id: str, rb_score: float, llm_score: float
         rb_score: Rule-based score
         llm_score: LLM-based score
     """
+    final_score = round((rb_score * 0.4) + (llm_score * 0.6), 2)
     record = {
         "candidate_id": candidate_id,
-        "score": rb_score + llm_score,
+        "score": final_score,
         "updated_at": datetime.utcnow()
     }
 
     # Upsert into 'candidate_scores' collection
-    db.candidate_scores.update_one(
+    db.candidates.update_one(
         {"candidate_id": candidate_id},
         {"$set": record},
         upsert=True
     )
+    return record

@@ -48,21 +48,27 @@ def parse_embed_resumes_content(): # parse PDF/DOCX/TXT to structured text
 @tool
 def rank_score_resumes():
     """
-    Ranks resumes based on a combination of rule-based scoring and LLM-based scoring.
-    Args:
-    None/Optional parameters can be added for specific candidate IDs or role descriptions in the future.
+    Ranks and scores resumes based on their relevance to a given job role description using both rule-based and LLM-based approaches.
+    Args:        None/Optional parameters can be added for role description or candidate information in the future.
     Returns:
-    str: Confirmation message after ranking resumes.
+        str: Confirmation message after ranking and scoring resumes.
     """
-    candidate = {"candidate_id":"14cas945sdd","resume_id": "asasasasa", "role_description": "ASE"} #fetch candidate details from db and get resume_id for the candidate
-    resume_metadata = get_resume_metadata(candidate["resume_id"]) #fetch resume metadata from db for a candidate
+    candidate = {
+        "candidate_id": "6989b25837f58e3348698fe9",
+        "resume_id": "6989b25837f58e3348698fe8",
+        "role_description": "Software Engineer with experience in Python, Java, and cloud technologies. Must have strong problem-solving skills and experience with distributed systems."
+    }
 
-    embeddings = get_resume_embeddings(candidate["resume_id"])
+    # metadata = get_resume_metadata(candidate["resume_id"])
+    metadata = {
+        "file_name": "Resume__AsimAliMurtaza.pdf",
+        "text": "Asim Ali Murtaza\nSoftware Engineer\n\nSummary:\nExperienced Software Engineer with a strong background in Python, Java, and cloud technologies. Proven track record of developing scalable applications and working with distributed systems.\n\nSkills:\n- Programming Languages: Python, Java\n- Cloud Platforms: AWS, Azure\n- Tools: Docker, Kubernetes\n- Databases: MySQL, MongoDB\n\nExperience:\nSoftware Engineer at Techlogix Company (2020 - Present)\n- Developed and maintained cloud-based applications using AWS and Azure.\n- Implemented microservices architecture using Docker and Kubernetes.\n- Collaborated with cross-functional teams to design scalable solutions.\n\nEducation:\nBachelor of Science in Computer Science, University of Example (2016 - 2020)"}
+    embedding = get_resume_embeddings(candidate["resume_id"])
 
-    rb_score = rule_based_scoring(resume_metadata, embeddings, candidate["role_description"])
+    rb = rule_based_scoring(metadata, embedding, candidate["role_description"])
+    llm = llm_based_scoring(metadata, embedding, candidate["role_description"])
 
-    llm_score = llm_based_scoring(resume_metadata, embeddings, candidate["role_description"])
-
-    result = save_update_score_to_db(candidate["candidate_id"], rb_score, llm_score);
+    result = save_update_score_to_db(candidate["candidate_id"], rb, llm)
 
     print("Ranked resumes...")
+    return result
