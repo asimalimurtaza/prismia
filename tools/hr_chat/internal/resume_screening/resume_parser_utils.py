@@ -1,8 +1,30 @@
+from PyPDF2 import PdfReader
+import re
 from langchain_groq import ChatGroq
 from langchain_core.messages import HumanMessage
 
+# This module provides functionality to parse resumes in PDF format and extract relevant information such as experience, education, skills, projects, and certifications.
+def parser_resume_re(file_path: str) -> str:
+    """
+    Parses a resume file (PDF) and returns the extracted text.
+    """
+    try:
+        # Read the PDF and extract sections like Education, Experience, Skills, Projects etc.
+        reader = PdfReader(file_path)
+
+        text = ""
+        for page in reader.pages:
+            text += page.extract_text() + "\n"
+        #extract Experience section, Education, Skills, Projects etc. using regex or simple string parsing
+        structered_text = re.findall(r"(Experience|Education|Skills|Projects|Certifications)(.*?)(?=(Experience|Education|Skills|Projects|Certifications|$))", text, re.DOTALL)
+        text = "\n".join([f"{section[0]}:\n{section[1].strip()}" for section in structered_text])
+        return text
+    except Exception as e:
+        raise ValueError(f"Failed to parse resume: {str(e)}")
+
+
 #function to convert resume text into structured JSON using LLM
-def convert_to_json_llm(query: str) -> str:
+def parser_resume_llm(query: str) -> str:
     prompt = f"""
     Given the resume text, convert the resume text into structured json for easy parsing. Focus on extracting key information such as skills, experience, education, and projects. The JSON should be in the following format:
 {{

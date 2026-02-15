@@ -22,7 +22,7 @@ if not GROQ_API_KEY:
     raise ValueError("GROQ_API_KEY is not set.")
 
 # TOOLS
-tools = [parse_embed_resumes_content]
+tools = [parse_embed_resumes_content, rank_score_resumes]
 
 # LLM MODEL
 modelGROQ = ChatGroq(

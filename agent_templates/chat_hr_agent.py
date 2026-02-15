@@ -19,7 +19,7 @@ from tools.mock_tools import (
     onboard_new_hire,
     generate_interview_questions
 )
-from tools.hr_chat.chat_general_tools import (
+from tools.hr_chat.chat_tools import (
     fetch_candidate_details,
     add_candidate_agent,
     update_candidate,
@@ -29,7 +29,7 @@ from tools.hr_chat.chat_general_tools import (
     search_candidates_by_status,
     list_candidates,
 )
-from tools.hr_chat.internal.db_general_utils import insert_session, insert_message, insert_action
+from tools.hr_chat.internal.chat.chat_database_utils import insert_session, insert_message, insert_action
 
 
 # Structured output for tool + args

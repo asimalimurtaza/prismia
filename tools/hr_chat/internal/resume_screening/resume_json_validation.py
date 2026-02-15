@@ -8,7 +8,7 @@ def clean_json_string(raw_json: str) -> str:
     cleaned = re.sub(r"```(?:json)?", "", raw_json, flags=re.IGNORECASE).strip()
     return cleaned
 
-def validate_resume_json(raw_json: str) -> dict:
+def validate_resume(raw_json: str) -> dict:
     raw_json = clean_json_string(raw_json)
     # Parse raw JSON into Python dict
     try:
