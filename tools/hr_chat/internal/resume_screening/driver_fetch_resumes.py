@@ -1,11 +1,6 @@
-from tools.hr_chat.internal.attachment_utils import extract_attachments
-from tools.hr_chat.internal.gmail_utils import gmail_search, load_gmail_creds, build_gmail_service, get_sender_email
-from tools.hr_chat.internal.storage_local_utils import save_to_local
-from tools.hr_chat.internal.resume_db_utils import save_resume_metadata
-from tools.hr_chat.internal.events_utils import publish_resume_event
+from tools.hr_chat.internal.resume_screening.resume_gmail_utils import gmail_search, load_gmail_creds, build_gmail_service, get_sender_email, extract_attachments
+from tools.hr_chat.internal.resume_screening.resume_database_utils import save_resume_metadata, save_to_local
 from pathlib import Path
-from databases.mongo_db import db
-import os
 
 scopes = ["https://www.googleapis.com/auth/gmail.readonly"]
 token_path = Path("token.json")
@@ -18,6 +13,8 @@ def fetch_resumes(query: str) -> list:
     Returns:
         List of stored resume metadata records.
     """
+
+    # Load Gmail credentials
     creds = load_gmail_creds(scopes, token_path)
     #create Gmail service
     service = build_gmail_service(creds)
@@ -26,13 +23,16 @@ def fetch_resumes(query: str) -> list:
     print(messages)
     stored_records = []
 
+    # Process each message, extract attachments, save locally, and store metadata in DB
     for msg in messages:
         sender = get_sender_email(service, msg["id"])
         attachments = extract_attachments(service, msg["id"])
         for file in attachments:
+
+            # Save file locally and get the path
             local_path = save_to_local(file["filename"], file["data"])
+            # Save metadata to DB and get the record
             record = save_resume_metadata(
-                db=db,
                 file_path=local_path,
                 filename=file["filename"],
                 email=sender or "unknown"

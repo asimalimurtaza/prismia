@@ -1,14 +1,13 @@
 from langchain_core.messages import HumanMessage
 from langchain_groq import ChatGroq
 
-
-
 model = ChatGroq(model="llama-3.1-8b-instant",
                      temperature=1,
                      )
 
-def rule_based_scoring(metadata, embedding, role_description):
-    resume_text = metadata["text"].lower()
+def rule_based_scoring(record, role_description):
+    resume_text_json = record["raw_resume_json"]
+    resume_text = resume_text_json.get("summary", "") + " " + " ".join(resume_text_json.get("skills", []))
     role_text = role_description.lower()
 
     # Token-based overlap
@@ -25,32 +24,32 @@ def rule_based_scoring(metadata, embedding, role_description):
 
 
 
-def llm_based_scoring(metadata, embedding, role_description):
-    prompt = f"""
-    You are an expert technical recruiter. Score how well this resume matches the following role.
+def llm_based_scoring(top_chunks, role_description):
+    combined_text = "\n\n".join(top_chunks)
 
-    Role:
+    prompt = f"""
+    You are an expert resume evaluator.
+    Score how well this resume matches the job.
+
+    Job Description:
     {role_description}
 
-    Resume:
-    {metadata['text']}
+    Relevant Resume Sections:
+    {combined_text}
 
-    Return ONLY a JSON object:
+    Return ONLY JSON:
     {{
-      "match_score": <0-100>,
-      "reasoning": "<short explanation>"
+       "match_score": <0-100>,
+       "reasoning": "<brief explanation>"
     }}
     """
 
     res = model.invoke([HumanMessage(content=prompt)])
-
     raw = res.content.strip()
 
-    # Convert safely
+    import json
     try:
-        import json
-        obj = json.loads(raw)
-        return float(obj["match_score"])
+        data = json.loads(raw)
+        return float(data["match_score"])
     except:
-        # Fallback in case of LLM stupidity
-        return 60.0
+        return 50.0

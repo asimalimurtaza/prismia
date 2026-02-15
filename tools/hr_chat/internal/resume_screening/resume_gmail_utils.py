@@ -3,7 +3,7 @@ from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
 from google.oauth2.credentials import Credentials
 from google.auth.transport.requests import Request
-
+import base64
 
 def load_gmail_creds(scopes: List[str], token_path) -> Credentials:
     creds = None
@@ -64,3 +64,22 @@ def get_sender_email(service, msg_id):
         return m.group(1) if m else sender
 
     return None
+
+
+# Function to extract attachments from a Gmail message
+def extract_attachments(service, message_id):
+    msg = service.users().messages().get(userId="me", id=message_id).execute()
+
+    files = []
+    for part in msg.get("payload", {}).get("parts", []):
+        if part.get("filename"):
+            attachment_id = part["body"]["attachmentId"]
+            attach = service.users().messages().attachments()\
+                .get(userId="me", messageId=message_id, id=attachment_id).execute()
+
+            data = base64.urlsafe_b64decode(attach["data"])
+            files.append({
+                "filename": part["filename"],
+                "data": data
+            })
+    return files

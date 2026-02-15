@@ -2,7 +2,7 @@ from fastapi import APIRouter, UploadFile, File, HTTPException
 from starlette.responses import JSONResponse
 from utils.csv_parser import parse_candidates_csv
 from utils.any_file_parser import parse_files
-from tools.hr_chat.internal.db_general_utils import insert_candidate
+from tools.hr_chat.internal.chat.chat_database_utils import insert_candidate
 
 router = APIRouter(prefix="/hr", tags=["HR"])
 
