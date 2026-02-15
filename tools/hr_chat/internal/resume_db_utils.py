@@ -26,22 +26,23 @@ def save_resume_metadata(db, file_path: str, filename: str, email: str):
 
     return record
 
-def get_resume_metadata(resume_id: str):
+def get_resume_metadata(email: str):
     """
-    Retrieve resume metadata from MongoDB by resume ID.
+    Retrieve resume metadata from MongoDB by email.
     Args:
-        db: A pymongo.Database instance
-        resume_id: The unique ID of the resume metadata record
+        email: The unique email of the sender from whom the resume was received. This is used to identify the correct resume metadata record in the database.
     Returns:
         The resume metadata record or None if not found
 
         """
-    doc = db.resumes.find_one({"id": resume_id})
+    doc = db.resumes.find_one({"received_from": email})
     if not doc:
         raise ValueError("Resume not found.")
     return {
-        "file_name": doc["file_name"],
-        "text": doc.get("text", "")
+        "_id": doc.get("_id"),
+        "file_name": doc.get("file_name"),
+        "storage_path": doc.get("storage_path"),
+        "received_from": doc.get("received_from"),
     }
 
 def get_resume_embeddings(resume_id: str):
