@@ -3,8 +3,7 @@ import base64
 from googleapiclient.discovery import build
 
 # Function to extract attachments from a Gmail message
-def extract_attachments(creds, message_id):
-    service = build("gmail", "v1", credentials=creds)
+def extract_attachments(service, message_id):
     msg = service.users().messages().get(userId="me", id=message_id).execute()
 
     files = []

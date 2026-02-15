@@ -1,11 +1,12 @@
 from langchain_core.tools import tool
-from tools.hr_chat.internal.db_utils import get_resume_metadata, get_resume_embeddings, save_update_score_to_db
+from pymongo.network_layer import receive_data
+
+from tools.hr_chat.internal.resume_db_utils import get_resume_metadata, get_resume_embeddings, save_update_score_to_db
 from tools.hr_chat.internal.embeddings_utils import store_resume_embedding
 from tools.hr_chat.internal.fetch_resumes_internal import fetch_resumes as fetch_resumes_internal
 from tools.hr_chat.internal.llm_parser import convert_to_json_llm
 from tools.hr_chat.internal.resume_parser import parse_resume
 from tools.hr_chat.internal.resume_scoring_utils import rule_based_scoring, llm_based_scoring
-
 
 #done
 @tool
@@ -14,7 +15,7 @@ def fetch_resumes_from_source(role: str) -> str:
     Args:
         role (str): The job role to fetch resumes for.
     Returns:
-        str: Confirmation message with the number of resumes fetched.
+        str: Confirmation message after fetching and storing resumes.
     """
 
     # For simplicity, we are using a basic query format.
@@ -23,25 +24,27 @@ def fetch_resumes_from_source(role: str) -> str:
     # This function will fetch resumes from Gmail based on the query, save them locally, and store metadata in the database.
     records = fetch_resumes_internal(query)
 
-    return f"Fetched and stored {len(records)} resumes locally."
+    return "Fetched and stored resumes for role: " + role + ". Total records: " + str(len(records))
 
 @tool
 def parse_embed_resumes_content(): # parse PDF/DOCX/TXT to structured text
     """
     Extracts content from resumes by parsing PDF, DOCX, or TXT files into structured text.
     Args:
-        None/Optional parameters can be added for file paths or formats in the future.
+        None/Optional parameters can be added for specific resume identifiers in the future.
     Returns:
         str: Confirmation message after extracting content.
     """
+    email = "masimalimurtaza@gmail.com"
+    record = get_resume_metadata(email) #get the resume metadata record using email or other identifier
     #parse resume file to text. you can enhance it to handle multiple formats and files in a directory
-    resume_text = parse_resume("resumes/Resume__AsimAliMurtaza.pdf") #give path to resume file/files
+    resume_text = parse_resume(record["storage_path"]) #give path to resume file/files
 
     #convert unstructured resume text to structured JSON using LLM.
     json_data = convert_to_json_llm(resume_text)
 
     #using the structured JSON data, create and store resume embeddings for ranking later.
-    result = store_resume_embedding(json_data)
+    result = store_resume_embedding(json_data, record["received_from"]) #you can modify this to use other identifiers as needed
 
     print(result)
 
