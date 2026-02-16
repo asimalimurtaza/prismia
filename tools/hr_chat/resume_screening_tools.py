@@ -1,6 +1,7 @@
 from langchain_core.tools import tool
 from utils.cosine_similarity import cosine_similarity
-from tools.hr_chat.internal.resume_screening.resume_database_utils import get_resume_metadata, save_update_score_to_db
+from tools.hr_chat.internal.resume_screening.resume_database_utils import get_resume_metadata, save_update_score_to_db, \
+    get_candidate_emails_par, get_candidate_emails_rec
 from tools.hr_chat.internal.resume_screening.resume_embeddings_utils import store_resume_embedding, embed_text
 from tools.hr_chat.internal.resume_screening.driver_fetch_resumes import fetch_resumes as fetch_resumes_internal
 from tools.hr_chat.internal.resume_screening.resume_parser_utils import parser_resume_re, parser_resume_llm
@@ -35,22 +36,27 @@ def parse_embed_resumes_content(): # parse PDF/DOCX/TXT to structured text
         str: Confirmation message after extracting content.
     """
 
-    #for simplicity, we are using a hardcoded email to identify the resume metadata record.
-    email = "masimalimurtaza@gmail.com"
+    # This function should return a list of candidate emails for whom resumes are stored in the database.
+    emails = get_candidate_emails_rec()
 
-    # get the resume metadata record using email or other identifier
-    record = get_resume_metadata(email)
+    print(emails)
 
-    #parse resume file to text. you can enhance it to handle multiple formats and files in a directory
-    resume_text = parser_resume_re(record["storage_path"])
+    for email in emails:
+        # get the resume metadata record using email or other identifier
+        record = get_resume_metadata(email)
 
-    #convert unstructured resume text to structured JSON using LLM.
-    json_data = parser_resume_llm(resume_text)
+        #parse resume file to text. you can enhance it to handle multiple formats and files in a directory
+        resume_text = parser_resume_re(record["storage_path"])
 
-    #using the structured JSON data, create and store resume embeddings for ranking later.
-    result = store_resume_embedding(json_data, record["received_from"])
+        #convert unstructured resume text to structured JSON using LLM.
+        json_data = parser_resume_llm(resume_text)
 
-    print(result)
+        #using the structured JSON data, create and store resume embeddings for ranking later.
+        result = store_resume_embedding(json_data, record["candidate_email"])
+
+        print(result)
+
+    print("Parsed and embedded resumes for all candidates.")
 
 #done.
 @tool
@@ -63,38 +69,44 @@ def rank_score_resumes():
         str: Confirmation message after ranking and scoring resumes.
     """
 
+    emails = get_candidate_emails_par()
+
+    print("Emails for scoring resumes",emails)
     #for simplicity, we are using a hardcoded candidate information and role description.
     candidate = {
-        "email": "masimalimurtaza@gmail.com",
-        "role_description": "Software Engineer with experience in Python, Java, and cloud technologies. Must have strong problem-solving skills and experience with distributed systems."
+        "role_description": "Software Engineer with experience in Python, Typescript, Nextjs, and cloud technologies. Must have strong problem-solving skills and experience with agentic ai systems."
     }
 
-    # get the resume metadata record using email or other identifier
-    record = get_resume_metadata(candidate["email"])
+    for email in emails:
 
-    # get resume chunks with embeddings from the database. Each chunk contains a portion of the resume text and its corresponding embedding vector.
-    resume_chunks = record["chunks"]  # contains text
+        # get the resume metadata record using email or other identifier
+        record = get_resume_metadata(email)
 
-    # embed the role description to get its vector representation for similarity comparison.
-    role_embedding = embed_text(candidate["role_description"])
+        # get resume chunks with embeddings from the database. Each chunk contains a portion of the resume text and its corresponding embedding vector.
+        resume_chunks = record["chunks"]  # contains text
 
-    scored = []
+        # embed the role description to get its vector representation for similarity comparison.
+        role_embedding = embed_text(candidate["role_description"])
 
-    # calculate cosine similarity between the role description embedding and each resume chunk embedding to determine how closely each chunk matches the job requirements.
-    for chunk in resume_chunks:
-        sim = cosine_similarity(role_embedding, chunk["embedding"])
-        scored.append((sim, chunk["text"]))
+        scored = []
 
-    # sort the chunks based on similarity scores and select the top 3 most relevant chunks to be used for LLM-based scoring.
-    top_chunks = [txt for _, txt in sorted(scored, reverse=True)[:3]]
+        # calculate cosine similarity between the role description embedding and each resume chunk embedding to determine how closely each chunk matches the job requirements.
+        for chunk in resume_chunks:
+            sim = cosine_similarity(role_embedding, chunk["embedding"])
+            scored.append((sim, chunk["text"]))
 
-    # apply rule-based scoring using keyword overlap and other heuristics to get an initial relevance score based on the resume content and role description.
-    rb = rule_based_scoring(record, candidate["role_description"])
+        # sort the chunks based on similarity scores and select the top 3 most relevant chunks to be used for LLM-based scoring.
+        top_chunks = [txt for _, txt in sorted(scored, reverse=True)[:3]]
 
-    # apply LLM-based scoring by providing the top relevant chunks and the role description to an LLM
-    llm = llm_based_scoring(top_chunks, candidate["role_description"])
+        # apply rule-based scoring using keyword overlap and other heuristics to get an initial relevance score based on the resume content and role description.
+        rb = rule_based_scoring(record, candidate["role_description"])
 
-    # combine the rule-based and LLM-based scores using a weighted average to calculate a final relevance score for the candidate's resume in relation to the job role.
-    result = save_update_score_to_db(candidate["email"], rb, llm)
+        # apply LLM-based scoring by providing the top relevant chunks and the role description to an LLM
+        llm = llm_based_scoring(top_chunks, candidate["role_description"])
+
+        # combine the rule-based and LLM-based scores using a weighted average to calculate a final relevance score for the candidate's resume in relation to the job role.
+        result = save_update_score_to_db(email, rb, llm)
+
+        print("final score for candidate:", email, "is", result)
 
     return "Ranked resumes..."

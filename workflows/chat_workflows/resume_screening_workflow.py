@@ -22,7 +22,7 @@ if not GROQ_API_KEY:
     raise ValueError("GROQ_API_KEY is not set.")
 
 # TOOLS
-tools = [parse_embed_resumes_content, rank_score_resumes]
+tools = [fetch_resumes_from_source, parse_embed_resumes_content,rank_score_resumes]
 
 # LLM MODEL
 modelGROQ = ChatGroq(
@@ -61,9 +61,9 @@ def resume_agent_node(state: ResumeWorkflowState) -> ResumeWorkflowState:
     system_prompt = SystemMessage(
         content="""
 You are a Resume Screening Agent.
-You help the user fetch resumes and parse/embed them.
+You help the user fetch resumes, parse and embed resumes, and rank and score resumes.
 Decide which tool/tools to call next based on the user's request.
-Respond concisely and only call tools when needed. Any single tool in this process can also be called. 
+Respond concisely and only call tools when needed. Any single tool in this process can also be called. If the user asks for a specific step, call the relevant tool directly. If the user asks for an overall screening, you can call multiple tools in sequence just once. Always respond with the next best action.
 """
     )
 

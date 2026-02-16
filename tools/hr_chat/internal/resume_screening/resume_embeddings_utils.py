@@ -62,23 +62,22 @@ def store_resume_embedding(json_data: str, email: str) -> str:
             })
 
     # Generate unique resume ID
-    resume_id = str(bson.ObjectId())
 
     # Store everything in MongoDB
     db.resumes.update_one(
-        {"received_from": email},
+        {"candidate_email": email},
         {
             "$set": {
-                "resume_id": resume_id,
                 "chunks": chunks,
                 "raw_resume_json": data,
+                "status": "parsed",
                 "updated_at": datetime.utcnow()
             }
         },
         upsert=True
     )
 
-    return resume_id
+    return "Resume processed and stored successfully."
 
 def embed_text(text: str):
     return model.encode(text).tolist()
