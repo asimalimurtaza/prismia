@@ -3,6 +3,10 @@ from langchain_core.tools import tool
 from databases.postgres import get_db
 from models.hr_agent_models import Candidate
 from workflows.chat_workflows.resume_screening_workflow import resume_workflow_app, ResumeWorkflowState
+from workflows.interview_scheduling_workflows.interview_scheduling_workflow import (
+    interview_workflow_app,
+    InterviewWorkflowState
+)
 
 #done
 @tool
@@ -51,34 +55,19 @@ def add_candidate_agent(first_name: str, last_name: str, email: str, phone: str,
 
 @tool
 def update_candidate(
+    email: str,
     first_name: str = None,
     last_name: str = None,
-    email: str = None,
     phone: str = None,
     status: str = None
 ) -> str:
     """
     Updates candidate details by searching with email.
+
+    Args:
+        email (str): Email of candidate to update.
     """
-    db = next(get_db())
-    candidate = db.query(Candidate).filter(Candidate.email == email).first()
 
-    if not candidate:
-        return "Candidate not found."
-
-    if first_name:
-        candidate.first_name = first_name
-    if last_name:
-        candidate.last_name = last_name
-    if email:
-        candidate.email = email
-    if phone:
-        candidate.phone = phone
-    if status:
-        candidate.status = status
-
-    db.commit()
-    return f"Candidate {candidate.first_name} {candidate.last_name} updated successfully."
 
 #done
 @tool
@@ -166,18 +155,40 @@ def count_candidates() -> int:
 
 # tool for calling the resume screening workflow
 @tool
-def resume_screening_workflow(session_id, message) -> str:
+def resume_screening_workflow(session_id: str, message: str) -> str:
     """
     Invokes the resume screening workflow with the given session ID and message.
-    Args:
-        session_id (str): The session identifier.
-        message (str): The user message to process.
-    Returns:
-        str: The result from the resume screening workflow.
     """
     initial_state = ResumeWorkflowState({
         "session_id": session_id,
         "messages": [HumanMessage(content=message)]
     })
     result = resume_workflow_app.invoke(initial_state)
-    return result
+
+    msgs = result.get("messages", [])
+    ai_msgs = [m for m in msgs if m.type == "ai"]
+
+    if not ai_msgs:
+        return "Resume screening completed, but no response was generated."
+
+    return ai_msgs[-1].content
+
+
+@tool
+def interview_scheduling_workflow(session_id: str, message: str) -> str:
+    """
+    Invokes the interview scheduling workflow.
+    """
+    initial_state = InterviewWorkflowState({
+        "session_id": session_id,
+        "messages": [HumanMessage(content=message)]
+    })
+    result = interview_workflow_app.invoke(initial_state)
+
+    msgs = result.get("messages", [])
+    ai_msgs = [m for m in msgs if m.type == "ai"]
+
+    if not ai_msgs:
+        return "Interview scheduling completed, but no response was generated."
+
+    return ai_msgs[-1].content
