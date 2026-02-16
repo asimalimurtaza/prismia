@@ -4,7 +4,6 @@ from workflows.chat_workflows.agent_chat_workflow import agent_app
 from workflows.chat_workflows.resume_screening_workflow import resume_workflow_app
 from langchain_core.messages import HumanMessage
 from routes.hr_chat import router as hr_router
-from workflows.interview_scheduling_workflows.interview_scheduling_workflow import interview_scheduling_workflow_app
 
 
 class ChatRequest(BaseModel):

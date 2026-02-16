@@ -3,7 +3,10 @@ from langchain_core.tools import tool
 from databases.postgres import get_db
 from models.hr_agent_models import Candidate
 from workflows.chat_workflows.resume_screening_workflow import resume_workflow_app, ResumeWorkflowState
-
+from workflows.interview_scheduling_workflows.interview_scheduling_workflow import (
+    interview_workflow_app,
+    InterviewWorkflowState
+)
 
 #done
 @tool
@@ -24,7 +27,7 @@ def fetch_candidate_details(candidate_name: str) -> str:
 
 
 #done. this tool is used by agent to add candidate by prompt
-@tool 
+@tool
 def add_candidate_agent(first_name: str, last_name: str, email: str, phone: str, status: str) -> str:
     """
     Adds a new candidate to the database.
@@ -46,7 +49,7 @@ def add_candidate_agent(first_name: str, last_name: str, email: str, phone: str,
         status=status
     )
     db.add(new_candidate)
-    db.commit() 
+    db.commit()
     return f"Candidate {first_name} {last_name} added successfully."
 
 
@@ -167,7 +170,7 @@ def count_candidates() -> int:
 
 # tool for calling the resume screening workflow
 @tool
-def resume_screening_workflow(session_id, message, job_role) -> str:
+def resume_screening_workflow(session_id: str, message: str, job_role: str) -> str:
     """
     Invokes the resume screening workflow with the given session ID and message.
     Args:
@@ -185,3 +188,26 @@ def resume_screening_workflow(session_id, message, job_role) -> str:
     result = resume_workflow_app.invoke(initial_state)
     return result
 
+@tool
+def interview_scheduling_workflow(session_id: str, message: str) -> str:
+    """
+    Invokes the interview scheduling workflow.
+    Args:
+        session_id: a unique str session id
+        message: str message of user
+    Returns:
+        str: a str message of result
+    """
+    initial_state = InterviewWorkflowState({
+        "session_id": session_id,
+        "messages": [HumanMessage(content=message)]
+    })
+    result = interview_workflow_app.invoke(initial_state)
+
+    msgs = result.get("messages", [])
+    ai_msgs = [m for m in msgs if m.type == "ai"]
+
+    if not ai_msgs:
+        return "Interview scheduling completed, but no response was generated."
+
+    return ai_msgs[-1].content
