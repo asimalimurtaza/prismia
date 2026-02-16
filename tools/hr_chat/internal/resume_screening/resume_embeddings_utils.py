@@ -1,10 +1,14 @@
-import bson
 from sentence_transformers import SentenceTransformer
 from databases.mongo_db import db
 from tools.hr_chat.internal.resume_screening.resume_json_validation import validate_resume
 from datetime import datetime
+import os
 
-model = SentenceTransformer('sentence-transformers/all-MiniLM-L6-v2')
+EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL")
+if not EMBEDDING_MODEL:
+    raise ValueError("EMBEDDING_MODEL is not set.")
+
+model = SentenceTransformer(EMBEDDING_MODEL)
 
 
 def store_resume_embedding(json_data: str, email: str) -> str:
@@ -61,8 +65,6 @@ def store_resume_embedding(json_data: str, email: str) -> str:
                 "embedding": model.encode(text).tolist()
             })
 
-    # Generate unique resume ID
-
     # Store everything in MongoDB
     db.resumes.update_one(
         {"candidate_email": email},
@@ -76,7 +78,6 @@ def store_resume_embedding(json_data: str, email: str) -> str:
         },
         upsert=True
     )
-
     return "Resume processed and stored successfully."
 
 def embed_text(text: str):

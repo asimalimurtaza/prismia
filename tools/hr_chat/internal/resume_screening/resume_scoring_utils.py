@@ -1,7 +1,12 @@
+import os
 from langchain_core.messages import HumanMessage
 from langchain_groq import ChatGroq
 
-model = ChatGroq(model="llama-3.1-8b-instant",
+MINI_MODEL = os.getenv("MINI_MODEL")
+if not MINI_MODEL:
+    raise ValueError("MINI_MODEL is not set.")
+
+model = ChatGroq(model=MINI_MODEL,
                      temperature=1,
                      )
 
@@ -21,8 +26,6 @@ def rule_based_scoring(record, role_description):
     normalized = min(keyword_score / 20, 1)
 
     return round(normalized * 100, 2)
-
-
 
 def llm_based_scoring(top_chunks, role_description):
     combined_text = "\n\n".join(top_chunks)

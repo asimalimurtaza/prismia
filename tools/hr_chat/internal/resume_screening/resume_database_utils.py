@@ -1,8 +1,5 @@
-from uuid import uuid4
 from datetime import datetime
-
 import bson
-
 from databases.mongo_db import db
 import os
 
@@ -35,11 +32,10 @@ def save_resume_metadata(file_path: str, filename: str, email: str):
         "resume_id": resume_id,
         "file_name": filename,
         "storage_path": file_path,
-        "status": "received",  # you can use this field to track processing status (e.g., received, parsed, scored)
+        "status": "received",
         "created_at": datetime.utcnow()
     }
 
-    # Insert into 'resumes' collection
     db.resumes.insert_one(record)
 
     return record
@@ -60,34 +56,15 @@ def get_resume_metadata(email: str):
         "file_name": doc.get("file_name"),
         "storage_path": doc.get("storage_path"),
         "candidate_email": doc.get("candidate_email"),
-        "raw_resume_json": doc.get("raw_resume_json") or {},  # Return empty dict if not present
+        "raw_resume_json": doc.get("raw_resume_json") or {},
         "status": doc.get("status"),
-        "chunks": doc.get("chunks") or []  # Return empty list if not present
+        "chunks": doc.get("chunks") or []
     }
-
-def get_resume_embeddings(resume_id: str):
-    """
-    Retrieve resume embeddings from MongoDB by resume ID.
-    Args:
-        db: A pymongo.Database instance
-        resume_id: The unique ID of the resume metadata record
-    Returns:
-        The resume embedding record or None if not found
-    """
-    doc = db.resumes.find_one(
-        {"resume_id": resume_id},
-        {"embedding": 1}
-    )
-    if not doc or "embedding" not in doc:
-        raise ValueError("Embedding missing for resume.")
-    return doc["embedding"]
-
 
 def save_update_score_to_db(email: str, rb_score: float, llm_score: float):
     """
     Save or update candidate scores in MongoDB.
     Args:
-        db: A pymongo.Database instance
         email: email of the candidate, used to identify the candidate record in the database
         rb_score: Rule-based score
         llm_score: LLM-based score
@@ -103,7 +80,7 @@ def save_update_score_to_db(email: str, rb_score: float, llm_score: float):
                 "rule_based_score": rb_score,
                 "llm_based_score": llm_score,
                 "final_score": final_score,
-                "status": "scored",  # you can use this field to track processing status (e.g., received, parsed, scored)
+                "status": "scored",
                 "updated_at": datetime.utcnow()
 
             }
@@ -113,12 +90,11 @@ def save_update_score_to_db(email: str, rb_score: float, llm_score: float):
 
     return final_score
 
-
-def get_candidate_emails_rec():
+def get_candidate_emails_rec()-> list:
     """
     Retrieve all candidate emails from MongoDB whose status is received. This function is useful for identifying which resumes are stored in the database and can be processed for parsing, embedding, and scoring.
     Args:
-        db: A pymongo.Database instance
+        None/Optional parameters can be added for specific resume identifiers in the future.
     Returns:
         A list of candidate emails.
     """
@@ -126,11 +102,11 @@ def get_candidate_emails_rec():
     emails = [resume["candidate_email"] for resume in resumes]
     return emails
 
-def get_candidate_emails_par():
+def get_candidate_emails_par() -> list:
     """
-    Retrieve all candidate emails from MongoDB whose status is received. This function is useful for identifying which resumes are stored in the database and can be processed for parsing, embedding, and scoring.
+    Retrieve all candidate emails from MongoDB whose status is parsed. This function is useful for identifying which resumes are stored in the database and can be processed for parsing, embedding, and scoring.
     Args:
-        db: A pymongo.Database instance
+        None/Optional parameters can be added for specific resume identifiers in the future.
     Returns:
         A list of candidate emails.
     """

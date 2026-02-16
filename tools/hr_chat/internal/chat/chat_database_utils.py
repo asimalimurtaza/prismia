@@ -4,7 +4,7 @@ import json
 from models.hr_agent_models import Candidate
 
 #done
-# plain DB function, don't touch this. this is not used by agent, its used by add candidates function below from files
+# plain DB function, don't touch this. this is not used by agent, it is used by add candidates function below from files
 def insert_candidate(first_name: str, last_name: str, email: str, phone: str, status: str) -> str:
     db = next(get_db())
     new_candidate = Candidate(

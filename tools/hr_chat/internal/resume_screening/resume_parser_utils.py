@@ -2,6 +2,15 @@ from PyPDF2 import PdfReader
 import re
 from langchain_groq import ChatGroq
 from langchain_core.messages import HumanMessage
+import os
+
+MINI_MODEL = os.getenv("MINI_MODEL")
+if not MINI_MODEL:
+    raise ValueError("MINI_MODEL is not set.")
+
+model = ChatGroq(model=MINI_MODEL,
+                     temperature=1,
+                     )
 
 # This module provides functionality to parse resumes in PDF format and extract relevant information such as experience, education, skills, projects, and certifications.
 def parser_resume_re(file_path: str) -> str:
@@ -55,8 +64,6 @@ def parser_resume_llm(query: str) -> str:
     Resume Text: {query}
     """
 
-    model = ChatGroq(model="llama-3.1-8b-instant",
-                     temperature=1,
-                     )
     response = model.invoke([HumanMessage(content=prompt)])
+
     return response.content

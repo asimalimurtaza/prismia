@@ -13,12 +13,14 @@ from tools.hr_chat.chat_tools import (add_candidate_agent, list_candidates, upda
 from stores.memory_store import MEMORY
 
 # CONSTANTS
-MAX_MEMORY_MESSAGES = 12  # sliding window
-MODEL = "llama-3.3-70b-versatile"
+MAX_MEMORY_MESSAGES = 12
 dotenv.load_dotenv()
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 if not GROQ_API_KEY:
     raise ValueError("GROQ_API_KEY is not set.")
+MODEL = os.getenv("MODEL")
+if not MODEL:
+    raise ValueError("MODEL is not set.")
 
 # TOOLS
 tools = [resume_screening_workflow, add_candidate_agent, list_candidates, update_candidate,
@@ -34,12 +36,10 @@ modelGROQ = ChatGroq(
     max_retries=1,
 ).bind_tools(tools)
 
-
 # AGENT STATE
 class AgentState(TypedDict):
     session_id: str
     messages: Annotated[Sequence[BaseMessage], add_messages]
-
 
 # AGENT LOGIC
 def agent_node(state: AgentState) -> AgentState:
@@ -58,8 +58,11 @@ def agent_node(state: AgentState) -> AgentState:
     system_prompt = SystemMessage(
         content=f"""
 You are an HR agent. Based on the user's request, decide if you need to call a tool.
-Use a tool only if necessary. Once done, respond concisely.
-        """
+Use a tool only if necessary. Once done, respond concisely. If user asks for something related to resumes screening process, use the resume_screening_workflow tool with appropriate parameters.
+The user can ask you to perform the following actions related to resume screening:
+1. Fetch resumes for a specific job role.
+2. Parse and embed fetched resumes.
+3. Rank and score resumes based on relevance to a job role."""
     )
 
     # Incoming user message is already inside state["messages"]

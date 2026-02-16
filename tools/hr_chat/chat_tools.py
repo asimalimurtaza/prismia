@@ -4,6 +4,7 @@ from databases.postgres import get_db
 from models.hr_agent_models import Candidate
 from workflows.chat_workflows.resume_screening_workflow import resume_workflow_app, ResumeWorkflowState
 
+
 #done
 @tool
 def fetch_candidate_details(candidate_name: str) -> str:
@@ -166,18 +167,21 @@ def count_candidates() -> int:
 
 # tool for calling the resume screening workflow
 @tool
-def resume_screening_workflow(session_id, message) -> str:
+def resume_screening_workflow(session_id, message, job_role) -> str:
     """
     Invokes the resume screening workflow with the given session ID and message.
     Args:
         session_id (str): The session identifier.
-        message (str): The user message to process.
+        message (str): The user message to process (the user message for resume related action).
+        job_role (str): The job role for which the resume screening is being performed.
     Returns:
         str: The result from the resume screening workflow.
     """
     initial_state = ResumeWorkflowState({
         "session_id": session_id,
-        "messages": [HumanMessage(content=message)]
+        "messages": [HumanMessage(content=message)],
+        "job_role": job_role
     })
     result = resume_workflow_app.invoke(initial_state)
     return result
+
