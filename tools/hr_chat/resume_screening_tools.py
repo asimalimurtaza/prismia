@@ -1,7 +1,6 @@
 from langchain_core.tools import tool
 from utils.cosine_similarity import cosine_similarity
-from tools.hr_chat.internal.resume_screening.resume_database_utils import get_resume_metadata, save_update_score_to_db, \
-    get_candidate_emails_par, get_candidate_emails_rec
+from tools.hr_chat.internal.resume_screening.resume_database_utils import get_resume_metadata, save_update_score_to_db, get_candidate_emails_par, get_candidate_emails_rec
 from tools.hr_chat.internal.resume_screening.resume_embeddings_utils import store_resume_embedding, embed_text
 from tools.hr_chat.internal.resume_screening.driver_fetch_resumes import fetch_resumes as fetch_resumes_internal
 from tools.hr_chat.internal.resume_screening.resume_parser_utils import parser_resume_re, parser_resume_llm
@@ -27,7 +26,7 @@ def fetch_resumes_from_source(role: str) -> str:
 
 #done.
 @tool
-def parse_embed_resumes_content(): # parse PDF/DOCX/TXT to structured text
+def parse_embed_resumes() -> str:
     """
     Extracts content from resumes by parsing PDF, DOCX, or TXT files into structured text.
     Args:
@@ -39,7 +38,7 @@ def parse_embed_resumes_content(): # parse PDF/DOCX/TXT to structured text
     # This function should return a list of candidate emails for whom resumes are stored in the database.
     emails = get_candidate_emails_rec()
 
-    print(emails)
+    print("Emails for parsing resumes",emails)
 
     for email in emails:
         # get the resume metadata record using email or other identifier
@@ -54,17 +53,17 @@ def parse_embed_resumes_content(): # parse PDF/DOCX/TXT to structured text
         #using the structured JSON data, create and store resume embeddings for ranking later.
         result = store_resume_embedding(json_data, record["candidate_email"])
 
-        print(result)
+        print("Parsed and embedded resume for candidate:", email, "Result:", result)
 
-    print("Parsed and embedded resumes for all candidates.")
+    return "Parsed and embedded resumes for candidates: " + ", ".join(emails)
 
 #done.
 @tool
-def rank_score_resumes():
+def rank_score_resumes() -> str:
     """
     Ranks and scores resumes based on their relevance to a given job role description using both rule-based and LLM-based approaches.
     Args:
-        None/Optional parameters can be added for role description or candidate information in the future.
+        None
     Returns:
         str: Confirmation message after ranking and scoring resumes.
     """
@@ -109,4 +108,4 @@ def rank_score_resumes():
 
         print("final score for candidate:", email, "is", result)
 
-    return "Ranked resumes..."
+    return "Ranked and scored resumes for candidates: " + ", ".join(emails)

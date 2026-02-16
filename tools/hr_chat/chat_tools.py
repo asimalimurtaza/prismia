@@ -27,7 +27,7 @@ def fetch_candidate_details(candidate_name: str) -> str:
 
 
 #done. this tool is used by agent to add candidate by prompt
-@tool 
+@tool
 def add_candidate_agent(first_name: str, last_name: str, email: str, phone: str, status: str) -> str:
     """
     Adds a new candidate to the database.
@@ -49,25 +49,40 @@ def add_candidate_agent(first_name: str, last_name: str, email: str, phone: str,
         status=status
     )
     db.add(new_candidate)
-    db.commit() 
+    db.commit()
     return f"Candidate {first_name} {last_name} added successfully."
 
 
 @tool
 def update_candidate(
-    email: str,
     first_name: str = None,
     last_name: str = None,
+    email: str = None,
     phone: str = None,
     status: str = None
 ) -> str:
     """
     Updates candidate details by searching with email.
-
-    Args:
-        email (str): Email of candidate to update.
     """
+    db = next(get_db())
+    candidate = db.query(Candidate).filter(Candidate.email == email).first()
 
+    if not candidate:
+        return "Candidate not found."
+
+    if first_name:
+        candidate.first_name = first_name
+    if last_name:
+        candidate.last_name = last_name
+    if email:
+        candidate.email = email
+    if phone:
+        candidate.phone = phone
+    if status:
+        candidate.status = status
+
+    db.commit()
+    return f"Candidate {candidate.first_name} {candidate.last_name} updated successfully."
 
 #done
 @tool
@@ -155,29 +170,33 @@ def count_candidates() -> int:
 
 # tool for calling the resume screening workflow
 @tool
-def resume_screening_workflow(session_id: str, message: str) -> str:
+def resume_screening_workflow(session_id: str, message: str, job_role: str) -> str:
     """
     Invokes the resume screening workflow with the given session ID and message.
+    Args:
+        session_id (str): The session identifier.
+        message (str): The user message to process (the user message for resume related action).
+        job_role (str): The job role for which the resume screening is being performed.
+    Returns:
+        str: The result from the resume screening workflow.
     """
     initial_state = ResumeWorkflowState({
         "session_id": session_id,
-        "messages": [HumanMessage(content=message)]
+        "messages": [HumanMessage(content=message)],
+        "job_role": job_role
     })
     result = resume_workflow_app.invoke(initial_state)
-
-    msgs = result.get("messages", [])
-    ai_msgs = [m for m in msgs if m.type == "ai"]
-
-    if not ai_msgs:
-        return "Resume screening completed, but no response was generated."
-
-    return ai_msgs[-1].content
-
+    return result
 
 @tool
 def interview_scheduling_workflow(session_id: str, message: str) -> str:
     """
     Invokes the interview scheduling workflow.
+    Args:
+        session_id: a unique str session id
+        message: str message of user
+    Returns:
+        str: a str message of result
     """
     initial_state = InterviewWorkflowState({
         "session_id": session_id,

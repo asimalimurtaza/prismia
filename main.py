@@ -9,14 +9,12 @@ from databases.postgres import get_db
 from models.hr_agent_models import User
 import uuid
 
-
 class ChatRequest(BaseModel):
     session_id: str
     message: str
 
 class ChatResponse(BaseModel):
     response: str
-
 
 app = FastAPI()
 app.include_router(hr_router)
@@ -72,54 +70,42 @@ def resolve_interviewer_id(db, identifier: str) -> str:
 
     raise ValueError(f"Could not resolve interviewer identifier '{identifier}' to a user.")
 
-
-# ===========================
-# Main HR Agent
-# ===========================
-@app.post("/agent/hr", response_model=ChatResponse)
+@app.post("/agent/hr",response_model=ChatResponse)
 def run_hr_agent(req: ChatRequest):
-    try:
-        initial_state = {
-            "session_id": req.session_id,
-            "messages": [HumanMessage(content=req.message)],
-        }
+    initial_state = {
+        "session_id": req.session_id,
+        "messages": [HumanMessage(content=req.message)],  # user message
+    }
 
-        final_state = None
-        for step in agent_app.stream(initial_state, stream_mode="values"):
-            final_state = step
+    # Run graph
+    final_state = None
+    for step in agent_app.stream(initial_state, stream_mode="values"):
+        final_state = step
 
-        response_text = extract_last_ai_message(final_state)
-        return ChatResponse(response=response_text)
+    # Extract the last assistant message
+    all_msgs = final_state["messages"]
+    last_msg = [m for m in all_msgs if m.type == "ai"][-1]
 
-    except Exception as e:
-        return ChatResponse(response=f"Agent error: {str(e)}")
+    return ChatResponse(response=last_msg.content)
 
-
-# ===========================
-# Resume Screening Workflow
-# ===========================
-@app.post("/agent/hr/resume-screening", response_model=ChatResponse)
+@app.post("/agent/hr/resume-screening",response_model=ChatResponse)
 def run_hr_resume_screening(req: ChatRequest):
-    try:
-        initial_state = {
-            "session_id": req.session_id,
-            "messages": [HumanMessage(content=req.message)],
-        }
+    initial_state = {
+        "session_id": req.session_id,
+        "messages": [HumanMessage(content=req.message)],  # user message
+    }
 
-        final_state = None
-        for step in resume_workflow_app.stream(initial_state, stream_mode="values"):
-            final_state = step
+    # Run graph
+    final_state = None
+    for step in resume_workflow_app.stream(initial_state, stream_mode="values"):
+        final_state = step
 
-        response_text = extract_last_ai_message(final_state)
-        return ChatResponse(response=response_text)
+    # Extract the last assistant message
+    all_msgs = final_state["messages"]
+    last_msg = [m for m in all_msgs if m.type == "ai"][-1]
 
-    except Exception as e:
-        return ChatResponse(response=f"Resume workflow error: {str(e)}")
+    return ChatResponse(response=last_msg.content)
 
-
-# ===========================
-# Interview Scheduling Workflow
-# ===========================
 @app.post("/agent/hr/interview-scheduling", response_model=ChatResponse)
 def run_hr_interview_scheduling(req: ChatRequest):
     try:
