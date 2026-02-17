@@ -1,53 +1,67 @@
+"""
+Interview scheduling tools for HR agent.
+Orchestrates fetching candidates, selecting top candidates, creating interview links, 
+scheduling interviews, and sending invitation emails.
+"""
 from langchain_core.tools import tool
-from models.hr_agent_models import Candidate, Application, ResumeScreening, Job, Interview, User
-import smtplib, os
-from email.mime.text import MIMEText
-from dateparser import parse
+from models.hr_agent_models import Candidate, Application, ResumeScreening, Job, Interview
 from datetime import timedelta
-from sqlalchemy.orm import Session
-from databases.postgres import get_db
 from typing import List, Dict
-import uuid
+
+# Import modular helpers from internal directory
+from tools.hr_interview_scheduling.internal.datetime_utils import parse_datetime
+from tools.hr_interview_scheduling.internal.interviewer_resolver import resolve_interviewer_id
+from tools.hr_interview_scheduling.internal.application_validator import (
+    validate_application_exists,
+    validate_candidate_entry
+)
+from tools.hr_interview_scheduling.internal.email_utils import send_interview_invitation_emails
+from tools.hr_interview_scheduling.internal.db_session import db_session
 
 
 @tool
 def fetch_candidates_status(job_title: str) -> List[Dict]:
     """
     Fetch screened candidates with resume scores for a given job title.
+    
+    Args:
+        job_title (str): Job title to search for (partial match accepted).
+    
+    Returns:
+        List[Dict]: List of candidates with scores and application IDs.
     """
-    db: Session = next(get_db())
-
-    results = (
-        db.query(
-            Candidate.id,
-            Candidate.first_name,
-            Candidate.last_name,
-            Candidate.email,
-            ResumeScreening.role_fit_score,
-            ResumeScreening.skill_match_score,
-            Application.id.label("application_id"),
-            Job.title
+    with db_session() as db:
+        results = (
+            db.query(
+                Candidate.id,
+                Candidate.first_name,
+                Candidate.last_name,
+                Candidate.email,
+                ResumeScreening.role_fit_score,
+                ResumeScreening.skill_match_score,
+                Application.id.label("application_id"),
+                Job.title
+            )
+            .join(Application, Application.candidate_id == Candidate.id)
+            .join(ResumeScreening, ResumeScreening.candidate_id == Candidate.id)
+            .join(Job, Job.id == Application.job_id)
+            .filter(Application.status == "screened")
+            .filter(Job.title.ilike(f"%{job_title}%"))
+            .all()
         )
-        .join(Application, Application.candidate_id == Candidate.id)
-        .join(ResumeScreening, ResumeScreening.candidate_id == Candidate.id)
-        .join(Job, Job.id == Application.job_id)
-        .filter(Application.status == "screened")
-        .filter(Job.title.ilike(f"%{job_title}%"))
-        .all()
-    )
 
-    return [
-        {
-            "candidate_id": str(r.id),
-            "name": f"{r.first_name} {r.last_name}",
-            "email": r.email,
-            "role_fit_score": float(r.role_fit_score),
-            "skill_match_score": float(r.skill_match_score),
-            "application_id": str(r.application_id),
-            "job_title": r.title
-        }
-        for r in results
-    ]
+        return [
+            {
+                "candidate_id": str(r.id),
+                "name": f"{r.first_name} {r.last_name}",
+                "email": r.email,
+                "role_fit_score": float(r.role_fit_score),
+                "skill_match_score": float(r.skill_match_score),
+                "application_id": str(r.application_id),
+                "job_title": r.title
+            }
+            for r in results
+        ]
 
 
 @tool
@@ -57,7 +71,18 @@ def select_top_candidates(
     limit: int = 5
 ) -> List[Dict]:
     """
-    Select top N candidates above threshold.
+    Select top N candidates above a minimum score threshold.
+    
+    Ranks candidates by average of role_fit_score and skill_match_score,
+    then returns the top N candidates above the minimum score.
+    
+    Args:
+        candidates (List[Dict]): List of candidate dictionaries from fetch_candidates_status.
+        min_score (float): Minimum score threshold (default: 70.0).
+        limit (int): Maximum number of candidates to return (default: 5).
+    
+    Returns:
+        List[Dict]: Top candidates ranked by average score.
     """
     filtered = [
         c for c in candidates
@@ -76,33 +101,30 @@ def select_top_candidates(
 @tool
 def create_interview_meet_link(start_time: str) -> dict:
     """
-    Return a mock Google Meet link for testing purposes.
-    Converts natural language datetime strings into real datetime objects.
+    Generate a mock Google Meet link for interview.
+    
+    Converts natural language datetime strings into real datetime objects
+    and returns a 30-minute meeting window.
+    
+    Args:
+        start_time (str): Natural language start time (e.g., "tomorrow 3pm", "next Monday 10am").
+    
+    Returns:
+        dict: Meeting details with meet_link, event_id, start_time, end_time.
+              If parsing fails, returns {"error": error_message}.
     """
-    # parse natural language time
-    start_dt = parse(start_time)
-    if not start_dt:
-        return {"error": f"Invalid time: '{start_time}'. Please provide a valid datetime."}
-
-    end_dt = start_dt + timedelta(minutes=30)
-
-    # mock event object
-    return {
-        "meet_link": "https://meet.mock/interview123",
-        "event_id": "mock_event_123",
-        "start_time": start_dt.isoformat(),
-        "end_time": end_dt.isoformat()
-    }
-
-
-def is_valid_uuid(val: str) -> bool:
-    """Check if a string is a valid UUID."""
     try:
-        uuid.UUID(str(val))
-        return True
-    except ValueError:
-        return False
+        start_dt = parse_datetime(start_time)
+        end_dt = start_dt + timedelta(minutes=30)
 
+        return {
+            "meet_link": "https://meet.mock/interview123",
+            "event_id": "mock_event_123",
+            "start_time": start_dt.isoformat(),
+            "end_time": end_dt.isoformat()
+        }
+    except ValueError as e:
+        return {"error": str(e)}
 
 
 @tool
@@ -112,93 +134,80 @@ def schedule_interviews(
         scheduled_at: str
 ) -> str:
     """
-    Create interview records in DB with natural language datetime.
-
-    interviewer_id may be:
-    - a UUID string (preferred)
-    - an email address
-    - a full or partial name
-    - a role (e.g. 'hr_user') -> only accepted when it resolves to a single user
+    Create interview records in the database with natural language datetime.
+    
+    Validates all candidates and applications, resolves the interviewer identifier
+    to a valid user ID, then creates Interview records in the database.
+    
+    Args:
+        selected_candidates (List[Dict]): List of selected candidates (must have 'application_id').
+        interviewer_id (str): Interviewer identifier. Can be:
+            - UUID string (preferred)
+            - Email address
+            - Full or partial name
+            - Role (only accepted if unambiguously matches one user)
+        scheduled_at (str): Interview scheduled time as natural language string.
+    
+    Returns:
+        str: Success message with interview IDs, or error message.
     """
-    db: Session = next(get_db())
+    # Parse natural language datetime
+    try:
+        dt = parse_datetime(scheduled_at)
+    except ValueError as e:
+        return f"Error: {str(e)}"
 
-    # parse natural language datetime
-    dt = parse(scheduled_at)
-    if not dt:
-        return f"Error: Unable to parse scheduled time '{scheduled_at}'. Please provide a valid datetime."
+    # Use a DB session context manager for stability
+    try:
+        with db_session() as db:
+            # Resolve interviewer identifier to a UUID
+            try:
+                resolved_interviewer_id = resolve_interviewer_id(db, interviewer_id)
+            except ValueError as e:
+                return f"Error: {str(e)}"
 
-    # resolve interviewer identifier to a UUID
-    resolved_interviewer_id = None
+            created_interviews = []
+            for candidate in selected_candidates:
+                # Validate candidate entry
+                try:
+                    validate_candidate_entry(candidate)
+                except ValueError as e:
+                    # rollback will be automatic because session is closed; return error
+                    return f"Error: {str(e)}"
 
-    # If a UUID was provided, validate it and ensure the user exists
-    if is_valid_uuid(interviewer_id):
-        try:
-            resolved_interviewer_id = uuid.UUID(interviewer_id)
-        except Exception:
-            return f"Error: Provided interviewer_id '{interviewer_id}' is not a valid UUID."
+                # Validate and fetch application
+                try:
+                    app_id = candidate.get("application_id")
+                    app_uuid = validate_application_exists(db, app_id)
+                except ValueError as e:
+                    return f"Error: {str(e)}"
 
-        user = db.query(User).filter(User.id == resolved_interviewer_id).first()
-        if not user:
-            return f"Error: No user found with id '{interviewer_id}'."
-    else:
-        # Try matching by email (exact, case-insensitive)
-        user = db.query(User).filter(User.email.ilike(interviewer_id)).first()
-        if not user:
-            # Try matching by name (partial match)
-            user = db.query(User).filter(User.name.ilike(f"%{interviewer_id}%")).first()
-        if not user:
-            # Try matching by role (may return multiple)
-            users_by_role = db.query(User).filter(User.role.ilike(f"%{interviewer_id}%")).all()
-            if len(users_by_role) == 1:
-                user = users_by_role[0]
-            elif len(users_by_role) > 1:
-                # Ambiguous role -> ask for explicit user
-                ids = [str(u.id) for u in users_by_role]
-                return (f"Error: The role '{interviewer_id}' matched multiple users: {ids}. "
-                        "Please provide a specific user email or UUID.")
+                # Create interview record
+                interview = Interview(
+                    application_id=app_uuid,
+                    interviewer_id=resolved_interviewer_id,
+                    scheduled_at=dt,
+                    status="scheduled"
+                )
+                db.add(interview)
+                created_interviews.append(interview)
 
-        if not user:
-            return (f"Error: Could not resolve interviewer identifier '{interviewer_id}' to a user id. "
-                    "Provide a UUID, email, full name, or an unambiguous role.")
+            # Commit all interviews at once
+            try:
+                db.commit()
+            except Exception as e:
+                db.rollback()
+                return f"Error: Failed to commit interviews: {str(e)}"
 
-        resolved_interviewer_id = user.id
+            # Return success with created interview IDs
+            interview_ids = [str(i.id) for i in created_interviews]
+            return (
+                f"Scheduled interviews for {len(created_interviews)} candidates at {dt.isoformat()}. "
+                f"Interview IDs: {interview_ids}"
+            )
 
-    # Create interviews, validating application ids
-    created_interviews = []
-    for c in selected_candidates:
-        app_id = c.get("application_id")
-        if not app_id:
-            return f"Error: Candidate entry missing 'application_id': {c}"
-
-        if not is_valid_uuid(app_id):
-            return f"Error: Invalid application_id '{app_id}' for candidate {c.get('name', '')}. Must be a UUID."
-
-        # ensure application exists
-        try:
-            app_uuid = uuid.UUID(app_id)
-        except Exception:
-            return f"Error: application_id '{app_id}' is not a valid UUID."
-
-        application = db.query(Application).filter(Application.id == app_uuid).first()
-        if not application:
-            return f"Error: No application found with id '{app_id}'."
-
-        interview = Interview(
-            application_id=application.id,
-            interviewer_id=resolved_interviewer_id,
-            scheduled_at=dt,
-            status="scheduled"
-        )
-        db.add(interview)
-        # capture id after flush/commit; SQLAlchemy will assign default on flush/commit
-        created_interviews.append(interview)
-
-    # commit once for all inserts
-    db.commit()
-
-    # Return created interview ids
-    interview_ids = [str(i.id) for i in created_interviews]
-    return f"Scheduled interviews for {len(created_interviews)} candidates at {dt.isoformat()}. Interview IDs: {interview_ids}"
+    except Exception as e:
+        return f"Error: Database session failed: {str(e)}"
 
 
 @tool
@@ -208,32 +217,19 @@ def send_interview_emails(
     scheduled_at: str
 ) -> str:
     """
-    Send interview invitation emails.
+    Send interview invitation emails to selected candidates.
+    
+    Sends personalized email invitations with meeting link and scheduled time.
+    
+    Args:
+        selected_candidates (List[Dict]): List of candidates with 'name', 'email', 'job_title'.
+        meet_link (str): Google Meet link to include in email.
+        scheduled_at (str): Scheduled interview time (formatted string).
+    
+    Returns:
+        str: Success message or error message.
     """
-    sender = os.getenv("SMTP_EMAIL")
-    password = os.getenv("SMTP_PASSWORD")
-
-    server = smtplib.SMTP_SSL("smtp.gmail.com", 465)
-    server.login(sender, password)
-
-    for c in selected_candidates:
-        body = f"""
-Hello {c['name']},
-
-You are shortlisted for the interview for the {c['job_title']} role.
-
-📅 Time: {scheduled_at}
-🔗 Meet Link: {meet_link}
-
-Best regards,  
-HR Team
-"""
-        msg = MIMEText(body)
-        msg["Subject"] = "Interview Invitation"
-        msg["From"] = sender
-        msg["To"] = c["email"]
-
-        server.sendmail(sender, c["email"], msg.as_string())
-
-    server.quit()
-    return "Interview invitation emails sent successfully."
+    try:
+        return send_interview_invitation_emails(selected_candidates, meet_link, scheduled_at)
+    except Exception as e:
+        return f"Error: Failed to send interview emails: {str(e)}"
