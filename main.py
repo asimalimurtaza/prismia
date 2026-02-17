@@ -5,13 +5,10 @@ from workflows.chat_workflows.resume_screening_workflow import resume_workflow_a
 from workflows.interview_scheduling_workflows.interview_scheduling_workflow import interview_workflow_app
 from langchain_core.messages import HumanMessage
 from routes.hr_chat import router as hr_router
-
-# Use helpers from the interview_scheduling internal package
 from tools.hr_interview_scheduling.internal.main_helpers import (
     extract_last_ai_message,
     try_resolve_interviewer_and_annotate
 )
-
 
 class ChatRequest(BaseModel):
     session_id: str
