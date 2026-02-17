@@ -12,9 +12,6 @@ from tools.hr_chat.resume_screening_tools import (
     rank_score_resumes
 )
 
-# CONSTANTS
-MAX_MEMORY_MESSAGES = 12
-
 dotenv.load_dotenv()
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 if not GROQ_API_KEY:
@@ -24,7 +21,7 @@ if not MODEL:
     raise ValueError("MODEL is not set.")
 
 # TOOLS
-tools = [rank_score_resumes, parse_embed_resumes, fetch_resumes_from_source]
+tools = [fetch_resumes_from_source, rank_score_resumes, parse_embed_resumes]
 
 # LLM MODEL
 modelGROQ = ChatGroq(
@@ -41,43 +38,25 @@ class ResumeWorkflowState(TypedDict):
     messages: Annotated[Sequence[BaseMessage], add_messages]
     job_role: str
 
-# LOCAL MEMORY
-MEMORY = {}  # {session_id: [{"role": "user/assistant/system", "content": "..."}]}
-
 # AGENT NODE
 def resume_agent_node(state: ResumeWorkflowState) -> ResumeWorkflowState:
     """Main LLM step: decide which resume screening tool to call next."""
     session_id = state["session_id"]
 
-    # initialize memory for session if not exists
-    if session_id not in MEMORY:
-        MEMORY[session_id] = []
-
-    history = MEMORY[session_id]
-
-    # Sliding window memory
-    if len(history) > MAX_MEMORY_MESSAGES:
-        summary = summarize_history(history)
-        MEMORY[session_id] = [{"role": "system", "content": f"Summary: {summary}"}]
     print("Current message for llm to process:", state["messages"][-1].content)
     # system prompt
     system_prompt = SystemMessage(
         content="""
 You are a Resume Screening Agent.
-You help the user fetch resumes, parse/embed resumes, and rank/score resumes.
-full sequence for screening workflow is: fetch_resumes_from_source -> parse_embed_resumes -> rank_score_resumes, 
-but user can also ask to call any single step directly.
-Dont call tools in parallel, call one tool at a time.
+You help the user fetch resumes, parse/embed resumes, and/or rank/score resumes. If user says fetch resume, run fetch_resumes_from_source. If user says Parse resume, run parse_embed_resumes. If user says Score resume, run rank_score_resumes. If
+user says screen resumes, run all 3 tools in order of fetch resume -> parse/embed resumes -> score/rank resumes.
 Respond concisely and only call tools when needed. 
 """
     )
 
-    messages = [system_prompt] + MEMORY[session_id] + state["messages"]
-    response = modelGROQ.invoke(messages)
+    messages = [system_prompt] + state["messages"]
 
-    # append current user message + assistant response to memory
-    MEMORY[session_id].append({"role": "user", "content": state["messages"][-1].content})
-    MEMORY[session_id].append({"role": "assistant", "content": response.content})
+    response = modelGROQ.invoke(messages)
 
     return {
         "session_id": session_id,
@@ -101,16 +80,6 @@ def persist_memory(state: ResumeWorkflowState):
     session_id = state["session_id"]
     # save messages to DB if needed
     return state
-
-# HISTORY SUMMARY
-def summarize_history(history: list) -> str:
-    text = "\n".join([f"{m['role']}: {m['content']}" for m in history])
-    prompt_messages = [
-        SystemMessage(content="Summarize the conversation so far. Max 200 tokens."),
-        HumanMessage(content=text),
-    ]
-    summary = modelGROQ.invoke(prompt_messages).content
-    return summary
 
 # BUILD GRAPH
 graph = StateGraph(ResumeWorkflowState)

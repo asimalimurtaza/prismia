@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from pydantic import BaseModel
 from workflows.chat_workflows.agent_chat_workflow import agent_app
-from workflows.chat_workflows.resume_screening_workflow import resume_workflow_app
+from workflows.chat_workflows.sub_workflows.resume_screening_workflow import resume_workflow_app
 from workflows.interview_scheduling_workflows.interview_scheduling_workflow import interview_workflow_app
 from langchain_core.messages import HumanMessage
 from routes.hr_chat import router as hr_router
@@ -20,7 +20,6 @@ class ChatResponse(BaseModel):
 
 app = FastAPI()
 app.include_router(hr_router)
-
 
 # fastAPI endpoint
 @app.post("/agent/hr",response_model=ChatResponse)

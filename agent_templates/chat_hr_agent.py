@@ -19,7 +19,7 @@ from tools.mock_tools import (
     onboard_new_hire,
     generate_interview_questions
 )
-from tools.hr_chat.chat_tools import (
+from tools.hr_chat.agent_chat_tools import (
     fetch_candidate_details,
     add_candidate_agent,
     update_candidate,

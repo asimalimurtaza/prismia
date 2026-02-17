@@ -6,10 +6,11 @@ from langchain_groq import ChatGroq
 from langgraph.graph import StateGraph
 from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode
-from tools.hr_chat.chat_tools import (add_candidate_agent, list_candidates, update_candidate,
-                                      delete_candidate, fetch_candidate_details,
-                                      candidate_exists, count_candidates,
-                                      search_candidates_by_status, resume_screening_workflow)
+from tools.hr_chat.agent_chat_tools import (add_candidate_agent, list_candidates, update_candidate,
+                                            delete_candidate, fetch_candidate_details,
+                                            candidate_exists, count_candidates,
+                                            search_candidates_by_status, resume_screening_workflow_sequential_full)
+from tools.hr_chat.resume_screening_tools import (fetch_resumes_from_source, parse_embed_resumes, rank_score_resumes)
 from stores.memory_store import MEMORY
 
 # CONSTANTS
@@ -23,15 +24,17 @@ if not MODEL:
     raise ValueError("MODEL is not set.")
 
 # TOOLS
-tools = [resume_screening_workflow, add_candidate_agent, list_candidates, update_candidate,
+tools = [add_candidate_agent, list_candidates, update_candidate,
          delete_candidate, fetch_candidate_details, candidate_exists,
-         count_candidates, search_candidates_by_status]
+         count_candidates, search_candidates_by_status, fetch_resumes_from_source,
+         rank_score_resumes, parse_embed_resumes,
+         resume_screening_workflow_sequential_full]
 
 # LLM MODEL
 modelGROQ = ChatGroq(
     model=MODEL,
     temperature=0.1,
-    max_tokens=None,
+    max_tokens=1500,
     timeout=None,
     max_retries=1,
 ).bind_tools(tools)
@@ -58,15 +61,11 @@ def agent_node(state: AgentState) -> AgentState:
     system_prompt = SystemMessage(
         content=f"""
 You are an HR agent. Based on the user's request, decide if you need to call a tool.
-Use a tool only if necessary. Once done, respond concisely. If user asks for something related to resumes screening process, use the resume_screening_workflow tool with appropriate parameters.
-The user can ask you to perform the following actions related to resume screening:
-1. Fetch resumes for a specific job role.
-2. Parse and embed fetched resumes.
-3. Rank and score resumes based on relevance to a job role."""
+Use a tool only if necessary. Once done, respond concisely."""
     )
 
     # Incoming user message is already inside state["messages"]
-    messages = [system_prompt] + MEMORY[session_id] + state["messages"]
+    messages = [system_prompt] + state["messages"]
     response = modelGROQ.invoke(messages)
 
     # Log assistant response
