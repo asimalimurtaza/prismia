@@ -29,19 +29,6 @@ def shortlist_candidates(job_title: str) -> str:
 
 
 @tool
-def schedule_interview(candidate_name: str) -> str:
-    """
-    Mocks scheduling an interview with a specific candidate.
-    Args:
-        candidate_name (str): The name of the candidate to schedule an interview with.
-    Returns:
-        str: A confirmation message.
-    """
-    print(f"Scheduling interview for '{candidate_name}'.")
-    return f"Interview scheduled for '{candidate_name}'."
-
-
-@tool
 def post_job_on_linkedin(job_title: str, location: str) -> str:
     """
     Mocks posting a job to LinkedIn.
@@ -53,19 +40,6 @@ def post_job_on_linkedin(job_title: str, location: str) -> str:
     """
     print(f"Posting job '{job_title}' in '{location}' on LinkedIn.")
     return f"Successfully posted job '{job_title}' in '{location}' on LinkedIn."
-
-
-@tool
-def screen_resumes(job_title: str) -> str:
-    """
-    Mocks screening resumes for a given job title.
-    Args:
-        job_title (str): The job title to match resumes against.
-    Returns:
-        str: A confirmation message.
-    """
-    print(f"Screening resumes for '{job_title}'.")
-    return f"Resumes have been screened and matched for '{job_title}'."
 
 
 @tool

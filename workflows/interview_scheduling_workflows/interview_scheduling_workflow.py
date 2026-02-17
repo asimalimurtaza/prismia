@@ -1,6 +1,5 @@
 import os
 from typing import TypedDict, Sequence, Annotated
-import dotenv
 from langchain_core.messages import BaseMessage, HumanMessage, AIMessage, ToolMessage, SystemMessage
 from langchain_groq import ChatGroq
 from langgraph.graph import StateGraph
@@ -15,9 +14,9 @@ from tools.hr_interview_scheduling.interview_scheduling_tools import (
 )
 from stores.memory_store import MEMORY
 
-dotenv.load_dotenv()
-
-MODEL = "llama-3.3-70b-versatile"
+MODEL = os.getenv("MODEL")
+if not MODEL:
+    raise ValueError("MODEL is not set.")
 
 tools = [
     fetch_candidates_status,
@@ -29,11 +28,9 @@ tools = [
 
 modelGROQ = ChatGroq(model=MODEL, temperature=0.1).bind_tools(tools)
 
-
 class InterviewWorkflowState(TypedDict):
     session_id: str
     messages: Annotated[Sequence[BaseMessage], add_messages]
-
 
 def interview_agent_node(state: InterviewWorkflowState) -> InterviewWorkflowState:
     session_id = state["session_id"]
@@ -60,17 +57,14 @@ Use tools when needed.
 
     return {"session_id": session_id, "messages": state["messages"] + [response]}
 
-
 def should_continue(state: InterviewWorkflowState):
     last = state["messages"][-1]
     if isinstance(last, AIMessage) and last.tool_calls:
         return "use_tool"
     return "end"
 
-
 def persist_memory(state: InterviewWorkflowState):
     return state
-
 
 graph = StateGraph(InterviewWorkflowState)
 graph.add_node("agent", interview_agent_node)

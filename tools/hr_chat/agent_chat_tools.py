@@ -2,7 +2,8 @@ from langchain_core.messages import HumanMessage
 from langchain_core.tools import tool
 from databases.postgres import get_db
 from models.hr_agent_models import Candidate
-from workflows.chat_workflows.resume_screening_workflow import resume_workflow_app, ResumeWorkflowState
+from workflows.chat_workflows.sub_workflows.resume_screening_sequential import resume_workflow_sequential_app
+from workflows.chat_workflows.sub_workflows.resume_screening_workflow import resume_workflow_app, ResumeWorkflowState
 from workflows.interview_scheduling_workflows.interview_scheduling_workflow import (
     interview_workflow_app,
     InterviewWorkflowState
@@ -211,3 +212,22 @@ def interview_scheduling_workflow(session_id: str, message: str) -> str:
         return "Interview scheduling completed, but no response was generated."
 
     return ai_msgs[-1].content
+
+@tool
+def resume_screening_workflow_sequential_full(session_id: str, message: str, job_role: str) -> str:
+    """
+    Invokes the resume screening workflow with the given session ID and message.
+    Args:
+        session_id (str): The session identifier.
+        message (str): The user message to process (the user message for resume related action).
+        job_role (str): The job role for which the resume screening is being performed.
+    Returns:
+        str: The result from the resume screening workflow.
+    """
+    initial_state = ResumeWorkflowState({
+        "session_id": session_id,
+        "messages": [HumanMessage(content=message)],
+        "job_role": job_role
+    })
+    result = resume_workflow_sequential_app.invoke(initial_state)
+    return result
