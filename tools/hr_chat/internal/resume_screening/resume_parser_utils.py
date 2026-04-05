@@ -41,7 +41,7 @@ def parser_resume_llm(query: str) -> str:
         {{
             "degree": "degree will be here",
             "institution": "University of Example",
-            "year": year or expected graduation year,
+            "year": year of graduation/expected graduation, 
         }}
     ],
     "experience": [

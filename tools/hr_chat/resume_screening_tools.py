@@ -18,6 +18,7 @@ def fetch_resumes_from_source(role: str) -> str:
 
     # For simplicity, we are using a basic query format.
     query = f"subject:{role} OR '{role}'"
+    print("Fetching resumes with query:", query)
 
     # This function will fetch resumes from Gmail based on the query, save them locally, and store metadata in the database.
     records = fetch_resumes_internal(query)

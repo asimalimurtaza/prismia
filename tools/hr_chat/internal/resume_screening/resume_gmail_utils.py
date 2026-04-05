@@ -4,6 +4,10 @@ from googleapiclient.discovery import build
 from google.oauth2.credentials import Credentials
 from google.auth.transport.requests import Request
 import base64
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent
+CLIENT_SECRET = BASE_DIR / "client_secret.json"
 
 def load_gmail_creds(scopes: List[str], token_path) -> Credentials:
     creds = None
@@ -18,7 +22,7 @@ def load_gmail_creds(scopes: List[str], token_path) -> Credentials:
             creds.refresh(Request())
         else:
             flow = InstalledAppFlow.from_client_secrets_file(
-                "client_secret.json", scopes
+                str(CLIENT_SECRET), scopes
             )
             creds = flow.run_local_server(port=8080)
 

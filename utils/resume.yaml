@@ -1,0 +1,14 @@
+workflow: resume_screening
+sequential: true
+
+steps:
+  - id: fetch_resume
+    tool_name: fetch_resumes_from_source
+    args:
+      role: "{{job_role}}"
+
+  - id: parse_resume
+    tool_name: parse_embed_resumes
+
+  - id: screen_resume
+    tool_name: rank_score_resumes
