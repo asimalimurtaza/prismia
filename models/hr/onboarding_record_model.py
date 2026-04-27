@@ -1,19 +1,32 @@
-from mongoengine import Document, StringField, DateTimeField, ListField, UUIDField, ReferenceField # type: ignore
-import uuid
-from .employee_model import Employee
+from databases.mongo_db import db
+from datetime import datetime
 
-class OnboardingRecord(Document):
-    meta = {"collection": "onboarding_records", "db_alias": "hr_db"}
+onboarding_col = db["onboarding_records"] 
 
-    id = UUIDField(primary_key=True, default=uuid.uuid4)
-    employee = ReferenceField(Employee, required=True)      # ref to colleague's doc
-    onboarding_status = StringField(
-        choices=["pending", "in_progress", "completed"],
-        default="pending"
+def create_onboarding_record(employee: dict) -> str:
+    existing = onboarding_col.find_one({"employee_id": employee["_id"]})
+    if existing:
+        return str(existing["_id"])
+
+    record = {
+        "employee_id": employee["_id"],
+        "full_name": employee["full_name"],
+        "department": employee["department"],
+        "onboarding_status": "pending",
+        "equipment_list": [],
+        "access_list": [],
+        "welcome_sent_at": None,
+        "created_at": datetime.utcnow(),
+        "completed_at": None,
+    }
+    result = onboarding_col.insert_one(record)
+    return str(result.inserted_id)
+
+def update_onboarding_record(employee_id: str, fields: dict):
+    onboarding_col.update_one(
+        {"employee_id": employee_id},
+        {"$set": fields}
     )
-    assigned_buddy = StringField()                          # buddy employee name/id
-    equipment_list = ListField(StringField())               # ["laptop", "monitor", ...]
-    access_list = ListField(StringField())                  # ["slack", "jira", "github"]
-    welcome_sent_at = DateTimeField()
-    created_at = DateTimeField()
-    completed_at = DateTimeField()
+
+def get_onboarding_record(employee_id: str) -> dict | None:
+    return onboarding_col.find_one({"employee_id": employee_id})
