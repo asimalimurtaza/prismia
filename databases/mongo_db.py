@@ -1,10 +1,16 @@
+from mongoengine import connect # type: ignore
 from pymongo import MongoClient
 import os
-import dotenv
+from dotenv import load_dotenv
 
-dotenv.load_dotenv()
+load_dotenv()
+
 MONGO_URI = os.getenv("MONGO_URI", "mongodb://localhost:27017")
-client = MongoClient(MONGO_URI)
 
-# DB and collections
-db = client["prismia"]
+def connect_db():
+    connect(
+        db="prismia",
+        host=MONGO_URI,
+        alias="hr_db"     
+    )
+    print("✓ Mongoengine connected to prismia")
