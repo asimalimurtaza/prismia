@@ -7,8 +7,6 @@ from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode
 from tools.hr_interview_scheduling.interview_scheduling_tools import (
     fetch_candidates_status,
-    select_top_candidates,
-    create_interview_meet_link,
     schedule_interviews,
     send_interview_emails
 )
@@ -20,8 +18,6 @@ if not MODEL:
 
 tools = [
     fetch_candidates_status,
-    select_top_candidates,
-    create_interview_meet_link,
     schedule_interviews,
     send_interview_emails
 ]
@@ -38,15 +34,21 @@ def interview_agent_node(state: InterviewWorkflowState) -> InterviewWorkflowStat
 
     system_prompt = SystemMessage(
         content="""
-You are an Interview Scheduling Agent.
-Your job is to:
-1) Fetch screened candidates
-2) Select top scorers
-3) Create meeting link
-4) Schedule interviews
-5) Send emails
-Use tools when needed.
-"""
+    You are an Interview Scheduling Agent.
+
+    IMPORTANT RULES:
+    - NEVER nest tool calls.
+    - ALWAYS call ONE tool at a time.
+    - WAIT for the result before calling the next tool.
+
+    Execution order:
+    1. Call fetch_candidates_status
+    2. Schedule Interviews
+    3. Send Interview Emails
+
+    DO NOT pass tool calls as arguments.
+    Only pass actual data returned from previous tools.
+    """
     )
 
     messages = [system_prompt] + history + state["messages"]

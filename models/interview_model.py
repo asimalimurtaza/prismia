@@ -1,0 +1,30 @@
+from datetime import datetime
+from bson import ObjectId
+
+
+INTERVIEW_SCHEMA = {
+    "_id": "ObjectId",
+
+    # Reference to candidate from candidates collection
+    "candidate_id": "ObjectId (ref: candidates)",
+
+    # Google Meet link generated during scheduling
+    "meet_link": "string",
+
+    # Interview scheduled datetime
+    "scheduled_at": "datetime",
+
+    # Interview status:
+    # scheduled | completed | cancelled | pending
+    "status": "string",
+
+    # Optional interviewer details
+    "interviewer_email": "string",
+
+    # Optional notes / remarks
+    "notes": "string",
+
+    # created + updated timestamps
+    "created_at": "datetime",
+    "updated_at": "datetime"
+}
