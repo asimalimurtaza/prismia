@@ -1,23 +1,9 @@
-from mongoengine import Document, StringField, DateTimeField, UUIDField # type: ignore
-import uuid
+from databases.mongo_db import db
 
-class Employee(Document):
-    """
-    Mirrors the Employee collection created by your colleague's hiring pipeline.
-    This model is READ-ONLY from the onboarding side.
-    """
-    meta = {"collection": "employees", "db_alias": "hr_db"}
+employees_col = db["employees"] 
 
-    id = UUIDField(primary_key=True, default=uuid.uuid4)
-    full_name = StringField(required=True)
-    email = StringField(required=True)
-    phone = StringField()
-    job_title = StringField(required=True)
-    department = StringField(required=True)
-    start_date = DateTimeField(required=True)
-    status = StringField(
-        choices=["screened", "interviewed", "hired", "onboarding", "active"],
-        default="hired"
-    )
-    hired_at = DateTimeField()
-    offer_accepted_at = DateTimeField()
+def get_employee_by_id(employee_id: str) -> dict | None:
+    return employees_col.find_one({"_id": employee_id})
+
+def get_employees_by_status(status: str = "hired") -> list:
+    return list(employees_col.find({"status": status}))
