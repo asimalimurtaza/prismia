@@ -1,23 +1,10 @@
 """
 workflows/resume_screening/workflow.py
 
-LangGraph-based Resume Screening Workflow.
-
-Graph nodes:
-  1. fetch_resume       – fetch file from gmail / forms / upload
-  2. parse_resume       – PDF/DOCX → raw text
-  3. extract_data       – LLM structured extraction (with 1-retry)
-  4. validate_extract   – validate LLM output; route to retry or continue
-  5. fetch_job          – load job document from MongoDB
-  6. compute_embeddings – generate resume + JD embeddings + similarity
-  7. score_resume       – deterministic scoring
-  8. generate_feedback  – LLM feedback generation
-  9. store_results      – persist everything to MongoDB
-  10. handle_error      – catch-all error node
-
-Conditional edges:
-  - After extract: valid → fetch_job | invalid & retries < 1 → retry | else → error
-  - After score:   shortlisted / rejected both → generate_feedback (status stored in state)
+LangGraph Resume Screening Workflow — updated with:
+  - JD_ID extraction and validation for Gmail source
+  - Invalid application handling (no JD_ID in subject)
+  - HR upload flow uses explicit job_id from frontend
 """
 
 import logging
@@ -35,15 +22,12 @@ from tools.resume_screening.embedding_tool import compute_semantic_similarity
 from tools.resume_screening.scoring_tool import run_scoring
 from tools.resume_screening.feedback_tool import generate_feedback
 from tools.resume_screening.store_tool import (
-    upsert_candidate, store_resume, fetch_job, store_screening, ensure_indexes
+    upsert_candidate, store_resume, fetch_job,
+    store_screening, ensure_indexes, _get_db
 )
 
 logger = logging.getLogger(__name__)
 
-
-# ──────────────────────────────────────────────────────────────────────────────
-# Helper
-# ──────────────────────────────────────────────────────────────────────────────
 
 def _log(state: ResumeScreeningState, node: str, msg: str) -> list:
     entry = f"[{node}] {msg}"
@@ -61,6 +45,18 @@ def node_fetch_resume(state: ResumeScreeningState) -> dict:
         source = state["source"]
         if source == "gmail":
             result = fetch_latest_resume_from_gmail()
+            logs = _log({"node_logs": logs}, "fetch_resume",
+                        f"Fetched '{result['file_name']}' | jd_id={result.get('jd_id')} | "
+                        f"invalid={result.get('invalid_application')}")
+            return {
+                "file_bytes": result["file_bytes"],
+                "file_name": result["file_name"],
+                "sender_email": result.get("sender_email", ""),
+                "jd_id": result.get("jd_id"),
+                "invalid_application": result.get("invalid_application", False),
+                "node_logs": logs,
+                "error": None,
+            }
         elif source == "forms":
             result = fetch_latest_resume_from_forms()
         elif source == "upload":
@@ -74,11 +70,13 @@ def node_fetch_resume(state: ResumeScreeningState) -> dict:
             raise ValueError(f"Unknown source: '{source}'")
 
         logs = _log({"node_logs": logs}, "fetch_resume",
-                    f"Fetched '{result['file_name']}' from {result.get('sender_email', 'N/A')}")
+                    f"Fetched '{result['file_name']}' from {result.get('sender_email')}")
         return {
             "file_bytes": result["file_bytes"],
             "file_name": result["file_name"],
             "sender_email": result.get("sender_email", ""),
+            "jd_id": state.get("jd_id"),
+            "invalid_application": False,
             "node_logs": logs,
             "error": None,
         }
@@ -88,15 +86,62 @@ def node_fetch_resume(state: ResumeScreeningState) -> dict:
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# Node 2: Parse Resume
+# Node 2: Validate JD_ID (Gmail only)
+# For upload source, job_id is already known — skip validation
+# ──────────────────────────────────────────────────────────────────────────────
+
+def node_validate_jd_id(state: ResumeScreeningState) -> dict:
+    logs = _log(state, "validate_jd_id", "Validating JD_ID...")
+
+    # Upload source: job_id already set by HR, skip this node
+    if state["source"] == "upload":
+        logs = _log({"node_logs": logs}, "validate_jd_id",
+                    "Upload source — skipping JD_ID validation")
+        return {"node_logs": logs, "invalid_application": False}
+
+    # Gmail/Forms: check if JD_ID was found
+    if state.get("invalid_application") or not state.get("jd_id"):
+        logs = _log({"node_logs": logs}, "validate_jd_id",
+                    "No JD_ID found in email subject → marking as invalid_application")
+        return {
+            "invalid_application": True,
+            "status": "invalid_application",
+            "node_logs": logs,
+        }
+
+    # JD_ID found — look up the job in MongoDB
+    jd_id = state["jd_id"]
+    db = _get_db()
+    job = db.jobs.find_one({"jd_id": jd_id, "is_active": True})
+
+    if not job:
+        logs = _log({"node_logs": logs}, "validate_jd_id",
+                    f"JD_ID '{jd_id}' not found in MongoDB → invalid_application")
+        return {
+            "invalid_application": True,
+            "status": "invalid_application",
+            "node_logs": logs,
+        }
+
+    job_id = str(job["_id"])
+    logs = _log({"node_logs": logs}, "validate_jd_id",
+                f"JD_ID '{jd_id}' matched job: '{job.get('title')}' ({job_id})")
+    return {
+        "job_id": job_id,
+        "invalid_application": False,
+        "node_logs": logs,
+    }
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Node 3: Parse Resume
 # ──────────────────────────────────────────────────────────────────────────────
 
 def node_parse_resume(state: ResumeScreeningState) -> dict:
     logs = _log(state, "parse_resume", f"Parsing '{state.get('file_name')}'")
     try:
         raw_text = parse_resume(state["file_bytes"], state["file_name"])
-        logs = _log({"node_logs": logs}, "parse_resume",
-                    f"Parsed {len(raw_text)} characters")
+        logs = _log({"node_logs": logs}, "parse_resume", f"Parsed {len(raw_text)} characters")
         return {"raw_text": raw_text, "node_logs": logs, "error": None}
     except Exception as e:
         logs = _log({"node_logs": logs}, "parse_resume", f"ERROR: {e}")
@@ -104,7 +149,7 @@ def node_parse_resume(state: ResumeScreeningState) -> dict:
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# Node 3: Extract Data (LLM)
+# Node 4: Extract Data (LLM)
 # ──────────────────────────────────────────────────────────────────────────────
 
 def node_extract_data(state: ResumeScreeningState) -> dict:
@@ -132,22 +177,16 @@ def node_extract_data(state: ResumeScreeningState) -> dict:
         }
 
 
-# ──────────────────────────────────────────────────────────────────────────────
-# Conditional: After extraction — validate or retry or error
-# ──────────────────────────────────────────────────────────────────────────────
-
 def route_after_extraction(state: ResumeScreeningState) -> Literal["fetch_job", "extract_data", "handle_error"]:
     if state.get("extracted_data"):
         return "fetch_job"
     if state.get("extraction_retries", 0) < 2:
-        logger.warning("[route] Extraction failed, retrying once...")
         return "extract_data"
-    logger.error("[route] Extraction failed after retries. Routing to error handler.")
     return "handle_error"
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# Node 4: Fetch Job from MongoDB
+# Node 5: Fetch Job
 # ──────────────────────────────────────────────────────────────────────────────
 
 def node_fetch_job(state: ResumeScreeningState) -> dict:
@@ -164,7 +203,7 @@ def node_fetch_job(state: ResumeScreeningState) -> dict:
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# Node 5: Compute Embeddings + Similarity
+# Node 6: Compute Embeddings
 # ──────────────────────────────────────────────────────────────────────────────
 
 def node_compute_embeddings(state: ResumeScreeningState) -> dict:
@@ -172,7 +211,6 @@ def node_compute_embeddings(state: ResumeScreeningState) -> dict:
     try:
         jd_text = state["job_doc"]["description"]
         result = compute_semantic_similarity(state["raw_text"], jd_text)
-
         logs = _log({"node_logs": logs}, "compute_embeddings",
                     f"Semantic similarity: {result['similarity_score']}")
         return {
@@ -188,7 +226,7 @@ def node_compute_embeddings(state: ResumeScreeningState) -> dict:
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# Node 6: Deterministic Scoring
+# Node 7: Score Resume
 # ──────────────────────────────────────────────────────────────────────────────
 
 def node_score_resume(state: ResumeScreeningState) -> dict:
@@ -217,7 +255,7 @@ def node_score_resume(state: ResumeScreeningState) -> dict:
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# Node 7: Generate LLM Feedback
+# Node 8: Generate Feedback
 # ──────────────────────────────────────────────────────────────────────────────
 
 def node_generate_feedback(state: ResumeScreeningState) -> dict:
@@ -238,23 +276,20 @@ def node_generate_feedback(state: ResumeScreeningState) -> dict:
             status=state["status"],
         )
         logs = _log({"node_logs": logs}, "generate_feedback", "Feedback generated.")
-        return {"llm_feedback": feedback, "node_logs": logs, "error": None}
+        return {"llm_feedback": feedback, "node_logs": logs}
     except Exception as e:
         logs = _log({"node_logs": logs}, "generate_feedback", f"ERROR: {e}")
-        # Non-fatal: continue with empty feedback
         return {"llm_feedback": "Feedback generation failed.", "node_logs": logs}
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# Node 8: Store Results in MongoDB
+# Node 9: Store Results
 # ──────────────────────────────────────────────────────────────────────────────
 
 def node_store_results(state: ResumeScreeningState) -> dict:
     logs = _log(state, "store_results", "Persisting to MongoDB...")
     try:
         extracted = state["extracted_data"]
-
-        # Upsert candidate (deduplication by email)
         email = extracted.get("email") or state.get("sender_email", "")
         if not email:
             raise ValueError("No email found in extracted data or state.")
@@ -268,7 +303,6 @@ def node_store_results(state: ResumeScreeningState) -> dict:
         logs = _log({"node_logs": logs}, "store_results",
                     f"Candidate {'created' if is_new else 'reused'}: {candidate_id}")
 
-        # Store resume
         resume_id = store_resume(
             candidate_id=candidate_id,
             raw_text=state["raw_text"],
@@ -283,7 +317,6 @@ def node_store_results(state: ResumeScreeningState) -> dict:
         )
         logs = _log({"node_logs": logs}, "store_results", f"Resume stored: {resume_id}")
 
-        # Store screening
         scores = {
             "skill_score": state["skill_score"],
             "experience_score": state["experience_score"],
@@ -304,7 +337,6 @@ def node_store_results(state: ResumeScreeningState) -> dict:
         )
         logs = _log({"node_logs": logs}, "store_results",
                     f"Screening stored: {screening_id} → {state['status']}")
-
         return {
             "candidate_id": candidate_id,
             "resume_id": resume_id,
@@ -318,7 +350,25 @@ def node_store_results(state: ResumeScreeningState) -> dict:
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# Error Handler Node
+# Node 10: Handle Invalid Application
+# ──────────────────────────────────────────────────────────────────────────────
+
+def node_invalid_application(state: ResumeScreeningState) -> dict:
+    logs = _log(state, "invalid_application",
+                "Email rejected: no valid JD_ID found in subject line.")
+    return {
+        "status": "invalid_application",
+        "llm_feedback": (
+            "This application was automatically rejected because no valid Job ID "
+            "(JD_XXXXX) was found in the email subject line. "
+            "Please reapply with the correct Job ID in your email subject."
+        ),
+        "node_logs": logs,
+    }
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Node 11: Handle Error
 # ──────────────────────────────────────────────────────────────────────────────
 
 def node_handle_error(state: ResumeScreeningState) -> dict:
@@ -329,30 +379,34 @@ def node_handle_error(state: ResumeScreeningState) -> dict:
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# Conditional edge helpers
+# Routing helpers
 # ──────────────────────────────────────────────────────────────────────────────
 
 def route_on_error(node_name: str):
-    """Return a routing function that checks state.error after any node."""
     def _route(state: ResumeScreeningState):
         if state.get("error"):
-            logger.warning(f"[route:{node_name}] Error detected, routing to handle_error")
             return "handle_error"
         return "continue"
     return _route
 
 
+def route_after_validate(state: ResumeScreeningState) -> str:
+    if state.get("invalid_application"):
+        return "invalid_application"
+    return "parse_resume"
+
+
 # ──────────────────────────────────────────────────────────────────────────────
-# Build the LangGraph
+# Build Graph
 # ──────────────────────────────────────────────────────────────────────────────
 
 def build_workflow() -> StateGraph:
     ensure_indexes()
-
     graph = StateGraph(ResumeScreeningState)
 
-    # Add nodes
+    # Add all nodes
     graph.add_node("fetch_resume", node_fetch_resume)
+    graph.add_node("validate_jd_id", node_validate_jd_id)
     graph.add_node("parse_resume", node_parse_resume)
     graph.add_node("extract_data", node_extract_data)
     graph.add_node("fetch_job", node_fetch_job)
@@ -360,32 +414,34 @@ def build_workflow() -> StateGraph:
     graph.add_node("score_resume", node_score_resume)
     graph.add_node("generate_feedback", node_generate_feedback)
     graph.add_node("store_results", node_store_results)
+    graph.add_node("invalid_application", node_invalid_application)
     graph.add_node("handle_error", node_handle_error)
 
-    # Entry point
     graph.set_entry_point("fetch_resume")
 
-    # Edges with error routing
+    # fetch_resume → validate_jd_id (or error)
     graph.add_conditional_edges(
         "fetch_resume",
         route_on_error("fetch_resume"),
-        {"continue": "parse_resume", "handle_error": "handle_error"},
+        {"continue": "validate_jd_id", "handle_error": "handle_error"},
     )
+    # validate_jd_id → parse_resume (valid) or invalid_application
+    graph.add_conditional_edges(
+        "validate_jd_id",
+        route_after_validate,
+        {"parse_resume": "parse_resume", "invalid_application": "invalid_application"},
+    )
+    # parse_resume → extract_data (or error)
     graph.add_conditional_edges(
         "parse_resume",
         route_on_error("parse_resume"),
         {"continue": "extract_data", "handle_error": "handle_error"},
     )
-
-    # Extraction has its own retry logic
+    # extract_data → retry / fetch_job / error
     graph.add_conditional_edges(
         "extract_data",
         route_after_extraction,
-        {
-            "fetch_job": "fetch_job",
-            "extract_data": "extract_data",   # retry loop
-            "handle_error": "handle_error",
-        },
+        {"fetch_job": "fetch_job", "extract_data": "extract_data", "handle_error": "handle_error"},
     )
     graph.add_conditional_edges(
         "fetch_job",
@@ -402,13 +458,13 @@ def build_workflow() -> StateGraph:
         route_on_error("score_resume"),
         {"continue": "generate_feedback", "handle_error": "handle_error"},
     )
-    # Feedback errors are non-fatal → always continue to store
     graph.add_edge("generate_feedback", "store_results")
     graph.add_conditional_edges(
         "store_results",
         route_on_error("store_results"),
         {"continue": END, "handle_error": "handle_error"},
     )
+    graph.add_edge("invalid_application", END)
     graph.add_edge("handle_error", END)
 
     return graph.compile()
@@ -420,31 +476,18 @@ def build_workflow() -> StateGraph:
 
 def run_resume_screening(
     source: str,
-    job_id: str,
+    job_id: str = None,
     file_path: str = None,
     file_bytes: bytes = None,
     file_name: str = None,
     sender_email: str = "",
 ) -> dict:
-    """
-    Run the full resume screening workflow.
-
-    Args:
-        source:       "gmail" | "forms" | "upload"
-        job_id:       MongoDB ObjectId string of the job to screen against.
-        file_path:    (upload only) path to the resume file.
-        file_bytes:   (upload only) raw bytes of the resume file.
-        file_name:    (upload only) filename with extension.
-        sender_email: (upload only) applicant email override.
-
-    Returns:
-        Final state dict with all screening results.
-    """
     app = build_workflow()
 
     initial_state: ResumeScreeningState = {
         "source": source,
         "job_id": job_id,
+        "jd_id": None,
         "file_path": file_path,
         "file_bytes": file_bytes,
         "file_name": file_name,
@@ -466,12 +509,13 @@ def run_resume_screening(
         "candidate_id": None,
         "resume_id": None,
         "screening_id": None,
+        "invalid_application": False,
         "error": None,
         "node_logs": [],
     }
 
-    logger.info(f"[workflow] Starting resume screening: source={source}, job_id={job_id}")
+    logger.info(f"[workflow] Starting: source={source}, job_id={job_id}")
     final_state = app.invoke(initial_state)
-    logger.info(f"[workflow] Screening complete. status={final_state.get('status')}, "
-                f"final_score={final_state.get('final_score')}")
+    logger.info(f"[workflow] Done. status={final_state.get('status')}, "
+                f"score={final_state.get('final_score')}")
     return final_state

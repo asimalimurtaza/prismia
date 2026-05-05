@@ -21,17 +21,65 @@ _WORD_NS = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 
 
 def _parse_pdf(file_bytes: bytes) -> str:
-    """Extract text from PDF bytes using PyPDF2."""
-    from PyPDF2 import PdfReader
+    """
+    Extract text from PDF using PyMuPDF with TEXT_PRESERVE_LIGATURES disabled.
+    Falls back through multiple strategies for stubborn encoded PDFs.
+    """
+    import fitz
+    import io
 
-    reader = PdfReader(io.BytesIO(file_bytes))
+    doc = fitz.open(stream=io.BytesIO(file_bytes), filetype="pdf")
     text_parts = []
-    for page in reader.pages:
-        page_text = page.extract_text()
-        if page_text:
-            text_parts.append(page_text)
-    return "\n".join(text_parts)
 
+    for page in doc:
+        # Strategy 1: standard extraction
+        text = page.get_text("text")
+        if text.strip() and not _is_garbled(text):
+            text_parts.append(text)
+            continue
+
+        # Strategy 2: extract with layout preservation
+        text = page.get_text("blocks")
+        if isinstance(text, list):
+            text = "\n".join(b[4] for b in text if isinstance(b[4], str))
+        if text.strip() and not _is_garbled(text):
+            text_parts.append(text)
+            continue
+
+        # Strategy 3: rawdict — gets actual unicode from font tables
+        raw = page.get_text("rawdict")
+        extracted = []
+        for block in raw.get("blocks", []):
+            for line in block.get("lines", []):
+                for span in line.get("spans", []):
+                    extracted.append(span.get("text", ""))
+        text = " ".join(extracted)
+        if text.strip():
+            text_parts.append(text)
+
+    doc.close()
+    result = "\n".join(text_parts).strip()
+
+    # Final fallback: PyPDF2
+    if not result or _is_garbled(result):
+        from PyPDF2 import PdfReader
+        reader = PdfReader(io.BytesIO(file_bytes))
+        result = "\n".join(
+            p.extract_text() for p in reader.pages if p.extract_text()
+        )
+
+    return result
+
+
+def _is_garbled(text: str) -> bool:
+    """
+    Check if extracted text is garbled (too many non-printable/control characters).
+    Returns True if more than 20% of chars are non-printable.
+    """
+    if not text:
+        return True
+    non_printable = sum(1 for c in text if ord(c) < 32 and c not in '\n\r\t')
+    return (non_printable / len(text)) > 0.2
 
 def _parse_docx(file_bytes: bytes) -> str:
     """

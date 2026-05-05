@@ -10,8 +10,8 @@ Weights:
   Semantic similarity   20%
 
 Threshold:
-  final_score >= 75 → shortlisted
-  final_score  < 75 → rejected
+  final_score >= 70 → shortlisted
+  final_score  < 70 → rejected
 """
 
 import logging
@@ -27,7 +27,7 @@ WEIGHTS = {
     "semantic": 0.20,
 }
 
-SHORTLIST_THRESHOLD = 75.0
+SHORTLIST_THRESHOLD = 70.0
 
 # Education levels (higher index = higher qualification)
 EDUCATION_LEVELS = [
