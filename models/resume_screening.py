@@ -42,6 +42,7 @@ RESUME_SCHEMA = {
 # ─────────────────────────────────────────────
 JOB_SCHEMA = {
     "_id": "ObjectId",
+    "jd_id":"string (unique)",
     "title": "string",
     "description": "string",
     "required_skills": ["list of strings"],

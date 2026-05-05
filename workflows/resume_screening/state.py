@@ -1,5 +1,7 @@
 """
-LangGraph State Schema for Resume Screening Workflow
+workflows/resume_screening/state.py
+
+LangGraph State Schema for Resume Screening Workflow.
 """
 
 from typing import Optional, TypedDict, Literal
@@ -7,36 +9,37 @@ from typing import Optional, TypedDict, Literal
 
 class ResumeScreeningState(TypedDict):
     # ── Input ──────────────────────────────────────────────────
-    source: Literal["gmail", "forms", "upload"]   # resume source
-    job_id: str                                    # MongoDB job _id (str)
-    file_path: Optional[str]                       # used for direct upload
+    source: Literal["gmail", "forms", "upload"]
+    job_id: Optional[str]           # MongoDB job _id (used for upload source)
+    jd_id: Optional[str]            # JD_XXXXX code (extracted from Gmail subject)
+    file_path: Optional[str]        # used for direct upload via path
+    file_bytes: Optional[bytes]     # used for direct upload via bytes
 
     # ── Fetched file ───────────────────────────────────────────
     file_name: Optional[str]
-    file_bytes: Optional[bytes]
-    sender_email: Optional[str]                    # extracted from Gmail / Forms
+    sender_email: Optional[str]
 
     # ── Parsed text ────────────────────────────────────────────
     raw_text: Optional[str]
 
     # ── LLM extraction ─────────────────────────────────────────
-    extracted_data: Optional[dict]                 # {skills, total_experience_years, education}
-    extraction_retries: int                        # retry counter (max 1)
+    extracted_data: Optional[dict]
+    extraction_retries: int
 
     # ── Job description ────────────────────────────────────────
-    job_doc: Optional[dict]                        # full job document from MongoDB
+    job_doc: Optional[dict]
 
     # ── Embeddings ─────────────────────────────────────────────
     resume_embedding: Optional[list]
     jd_embedding: Optional[list]
-    semantic_similarity_score: Optional[float]     # 0-100
+    semantic_similarity_score: Optional[float]
 
     # ── Scores ─────────────────────────────────────────────────
     skill_score: Optional[float]
     experience_score: Optional[float]
     education_score: Optional[float]
     final_score: Optional[float]
-    status: Optional[Literal["shortlisted", "rejected"]]
+    status: Optional[Literal["shortlisted", "rejected", "invalid_application"]]
     evaluation_breakdown: Optional[dict]
 
     # ── LLM feedback ───────────────────────────────────────────
@@ -48,5 +51,6 @@ class ResumeScreeningState(TypedDict):
     screening_id: Optional[str]
 
     # ── Control flow ───────────────────────────────────────────
-    error: Optional[str]                           # set on any unrecoverable error
-    node_logs: list                                # execution trace
+    invalid_application: bool       # True if no JD_ID found in Gmail subject
+    error: Optional[str]
+    node_logs: list

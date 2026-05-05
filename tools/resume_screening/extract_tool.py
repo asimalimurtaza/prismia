@@ -27,25 +27,27 @@ logger = logging.getLogger(__name__)
 
 MODEL = os.getenv("MODEL", "llama3-70b-8192")
 
-SYSTEM_PROMPT = """You are a resume parsing assistant. Extract structured information from the resume text.
+SYSTEM_PROMPT = """You are a resume parser. You must respond with ONLY a JSON object. Nothing else.
 
-Return ONLY a valid JSON object with exactly these keys:
+No markdown. No explanation. No preamble. No text before or after the JSON.
+Your entire response must start with { and end with }
+
+Extract this exact JSON structure:
 {
   "full_name": "string",
-  "email": "string (extract email address)",
+  "email": "string",
   "phone": "string or null",
-  "skills": ["array", "of", "technical", "and", "soft", "skills"],
+  "skills": ["array", "of", "skills"],
   "total_experience_years": 0.0,
-  "education": "Highest degree obtained, e.g. Bachelor of Computer Science"
+  "education": "Highest degree obtained"
 }
 
 Rules:
-- Return ONLY the JSON object. No markdown, no explanation, no preamble.
-- skills must be an array of strings even if only one skill.
-- total_experience_years must be a number (float). If unclear, estimate from job dates.
-- education must be a single descriptive string of the highest qualification.
-- If email is not found, use empty string "".
-"""
+- Start your response with { immediately
+- skills must be an array even if only one skill
+- total_experience_years must be a number
+- If email not found use empty string ""
+- phone is null if not found"""
 
 
 def _clean_json_string(raw: str) -> str:
@@ -92,8 +94,8 @@ def extract_resume_data(raw_text: str) -> dict:
     )
 
     messages = [
-        SystemMessage(content=SYSTEM_PROMPT),
-        HumanMessage(content=f"RESUME TEXT:\n\n{raw_text[:6000]}"),  # cap to avoid token limit
+    SystemMessage(content=SYSTEM_PROMPT),
+    HumanMessage(content=f"Parse this resume and return ONLY the JSON object:\n\n{raw_text[:6000]}"),
     ]
 
     response = llm.invoke(messages)

@@ -10,6 +10,11 @@ from tools.hr_interview_scheduling.internal.main_helpers import (
     try_resolve_interviewer_and_annotate
 )
 
+# ── Resume Screening Module ──────────────────
+from routes.resume_screening.jobs import router as jobs_router
+from routes.resume_screening.screenings import router as screenings_router
+# ────────────────────────────────────────────
+
 class ChatRequest(BaseModel):
     session_id: str
     message: str
@@ -19,7 +24,23 @@ class ChatResponse(BaseModel):
 
 
 app = FastAPI()
+
+# ── CORS ─────────────────────────────────────
+from fastapi.middleware.cors import CORSMiddleware
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+# ─────────────────────────────────────────────
+
 app.include_router(hr_router)
+
+# Resume Screening routes
+app.include_router(jobs_router)
+app.include_router(screenings_router)
 
 # fastAPI endpoint
 @app.post("/agent/hr",response_model=ChatResponse)
@@ -74,7 +95,7 @@ def run_hr_interview_scheduling(req: ChatRequest):
         response_text = extract_last_ai_message(final_state)
 
         # Annotate with resolved interviewer id if possible
-        response_text = try_resolve_interviewer_and_annotate(response_text)
+        #response_text = try_resolve_interviewer_and_annotate(response_text)
 
         return ChatResponse(response=response_text)
 
