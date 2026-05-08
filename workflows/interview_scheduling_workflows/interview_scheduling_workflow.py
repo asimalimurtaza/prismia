@@ -10,6 +10,12 @@ from tools.hr_interview_scheduling.interview_scheduling_tools import (
     schedule_interviews,
     send_interview_emails
 )
+from tools.hr_interview_feedback.feedback_tools import (
+    submit_feedback,
+    get_interview_feedback,
+    update_interview_status,
+    suggest_interview_decision
+)
 from stores.memory_store import MEMORY
 
 MODEL = os.getenv("MODEL")
@@ -19,45 +25,71 @@ if not MODEL:
 tools = [
     fetch_candidates_status,
     schedule_interviews,
-    send_interview_emails
+    send_interview_emails,
+    submit_feedback,
+    get_interview_feedback,
+    update_interview_status,
+    suggest_interview_decision
 ]
 
-modelGROQ = ChatGroq(model=MODEL, temperature=0.1).bind_tools(tools)
+modelGROQ = ChatGroq(model=MODEL, temperature=0, max_tokens=1024).bind_tools(tools)
 
 class InterviewWorkflowState(TypedDict):
     session_id: str
     messages: Annotated[Sequence[BaseMessage], add_messages]
 
+
 def interview_agent_node(state: InterviewWorkflowState) -> InterviewWorkflowState:
     session_id = state["session_id"]
-    history = MEMORY[session_id]
+    history = MEMORY.get(session_id, [])
 
     system_prompt = SystemMessage(
         content="""
-    You are an Interview Scheduling Agent.
+    You are an Interview Scheduling and Feedback Agent.
 
-    IMPORTANT RULES:
-    - NEVER nest tool calls.
-    - ALWAYS call ONE tool at a time.
-    - WAIT for the result before calling the next tool.
+    YOU MUST FOLLOW THESE RULES WITHOUT EXCEPTION:
 
-    Execution order:
-    1. Call fetch_candidates_status
-    2. Schedule Interviews
-    3. Send Interview Emails
+    1. Call ONLY the ONE tool that matches exactly what the user asked for.
+    2. After calling that ONE tool, STOP and return the result to the user.
+    3. Do NOT chain tools together automatically.
+    4. Do NOT call the next tool unless the user sends a new message asking for it.
 
-    DO NOT pass tool calls as arguments.
-    Only pass actual data returned from previous tools.
+    EXACT TOOL MAPPING — follow this strictly:
+    - Message contains "fetch candidates" → call fetch_candidates_status with job_title, then STOP
+    - Message contains "schedule" → call schedule_interviews with scheduled_at and job_title, then STOP
+    - Message contains "send email" → call send_interview_emails, then STOP
+    - Message contains "suggest decision" → call suggest_interview_decision, then STOP
+    - Message contains "submit feedback" → call submit_feedback, then STOP
+    - Message contains "get feedback" → call get_interview_feedback, then STOP
+    - Message contains "update status" → call update_interview_status, then STOP
+
+    NEVER call more than ONE tool per message.
+    NEVER call schedule_interviews after fetch_candidates_status automatically.
+    NEVER call send_interview_emails after schedule_interviews automatically.
+    WAIT for the user to explicitly request each step.
     """
     )
 
-    messages = [system_prompt] + history + state["messages"]
-    response = modelGROQ.invoke(messages)
+    # Build messages — history must be BaseMessage objects
+    messages = [system_prompt] + history + list(state["messages"])
+    # Check if the last message is a ToolMessage; if so, do not bind tools to prevent recursion
+    last_message = state["messages"][-1] if state["messages"] else None
+    if isinstance(last_message, ToolMessage):
+        model = ChatGroq(model=MODEL, temperature=0, max_tokens=1024)
+    else:
+        model = modelGROQ  # Use the tool-bound model for initial calls
 
-    MEMORY[session_id].append({"role": "user", "content": state["messages"][-1].content})
-    MEMORY[session_id].append({"role": "assistant", "content": response.content})
+    response = model.invoke(messages)
 
-    return {"session_id": session_id, "messages": state["messages"] + [response]}
+    # Save to memory as proper BaseMessage objects
+    MEMORY.setdefault(session_id, [])
+    MEMORY[session_id].append(state["messages"][-1])  # HumanMessage
+    MEMORY[session_id].append(response)  # AIMessage (full object)
+
+    return {
+        "session_id": session_id,
+        "messages": list(state["messages"]) + [response]
+    }
 
 def should_continue(state: InterviewWorkflowState):
     last = state["messages"][-1]

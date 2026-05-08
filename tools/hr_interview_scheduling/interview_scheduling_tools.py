@@ -1,83 +1,47 @@
 """
-Interview scheduling tools for HR agent.
-Orchestrates fetching candidates, selecting top candidates, creating interview links, 
-scheduling interviews, and sending invitation emails.
+Interview Scheduling Tools
+Production-grade refactored version
+
+Architecture:
+Internal Python Functions (business logic)
+        ↓
+Thin @tool wrappers
+        ↓
+LangGraph ToolNode
+
+This prevents:
+- StructuredTool object is not callable
+- tool calling tool issues
+- unstable LangGraph recursion
+- broken scheduling/email flow
 """
-from langchain_core.tools import tool
-from datetime import timedelta, datetime
-from databases.mongo_db import db
-from tools.hr_interview_scheduling.internal.datetime_utils import parse_datetime
-from tools.hr_interview_scheduling.internal.email_utils import send_interview_invitation_emails
-from bson import ObjectId
+
+from datetime import datetime, timedelta
 from typing import List, Dict
 
+from bson import ObjectId
+from google.oauth2.credentials import Credentials
+from googleapiclient.discovery import build
+from langchain_core.tools import tool
 
-@tool
-def  fetch_candidates_status(job_id: str) -> List[Dict]:
+from databases.mongo_db import db
+from tools.hr_interview_scheduling.internal.datetime_utils import parse_datetime
+from tools.hr_interview_scheduling.internal.email_utils import (
+    send_interview_invitation_emails,
+)
+
+
+# =========================================================
+# INTERNAL HELPERS (NO @tool HERE)
+# =========================================================
+
+def _select_top_candidates(
+    screened_candidates: List[Dict],
+    limit: int = 2
+) -> List[Dict]:
     """
-    Fetch shortlisted candidates (name + email) for a given job_id.
-    """
-
-    screenings_collection = db["screenings"]
-    candidates_collection = db["candidates"]
-    job_id = "85f1c3c3c3c3c3c3c3c3c3c1"
-    try:
-        job_object_id = ObjectId(job_id)
-    except Exception:
-        return []
-
-    results = []
-
-    # 1️⃣ Query screenings directly
-    screenings = screenings_collection.find({
-        "job_id": job_object_id,
-        "status": "shortlisted"
-    })
-
-    top_screened_resumes = select_top_candidates(screenings)
-
-    # 2️⃣ Fetch candidates
-    for s in top_screened_resumes:
-        candidate = candidates_collection.find_one({
-            "_id": s["candidate_id"]
-        })
-
-        if not candidate:
-            continue
-
-
-        results.append({
-            "candidate_id": str(candidate["_id"]),
-            "name": f"{candidate.get('first_name', '')} {candidate.get('last_name', '')}",
-            "email": candidate.get("email")
-        })
-    print(f"Fetched {len(results)} shortlisted candidates for job_id {job_id}")
-
-    return results
-
-
-def select_top_candidates(screened_candidates: List[Dict], limit: int = 2) -> List[Dict]:
-    """
-    Utility function to select top N candidates from screened candidates.
-
-    It filters only shortlisted candidates having both:
-    - role_fit_score
-    - skill_match_score
-
-    Then ranks them using average score:
-        (role_fit_score + skill_match_score) / 2
-
-    Args:
-        screened_candidates (List[Dict]):
-            List of candidate dictionaries from MongoDB screenings.
-
-        limit (int):
-            Number of top candidates to return.
-            Default = 5
-
-    Returns:
-        List[Dict]:
-            Top ranked candidates
+    Select top shortlisted candidates based on:
+    average(role_fit_score, skill_match_score)
     """
 
     valid_candidates = []
@@ -86,16 +50,13 @@ def select_top_candidates(screened_candidates: List[Dict], limit: int = 2) -> Li
         role_score = candidate.get("role_fit_score", 0)
         skill_score = candidate.get("skill_match_score", 0)
 
-        # skip invalid scores
         if role_score is None or skill_score is None:
             continue
 
         avg_score = (float(role_score) + float(skill_score)) / 2
-
         candidate["average_score"] = avg_score
         valid_candidates.append(candidate)
 
-    # Sort descending by average score
     ranked_candidates = sorted(
         valid_candidates,
         key=lambda x: x["average_score"],
@@ -105,271 +66,397 @@ def select_top_candidates(screened_candidates: List[Dict], limit: int = 2) -> Li
     return ranked_candidates[:limit]
 
 
-@tool
-def create_interview_meet_link(start_time: str) -> dict:
+def _fetch_candidates_status(job_title: str) -> List[Dict]:
     """
-    Generate a mock Google Meet link for interview.
-    
-    Converts natural language datetime strings into real datetime objects
-    and returns a 30-minute meeting window.
-    
-    Args:
-        start_time (str): Natural language start time (e.g., "tomorrow 3pm", "next Monday 10am").
-    
-    Returns:
-        dict: Meeting details with meet_link, event_id, start_time, end_time.
-              If parsing fails, returns {"error": error_message}.
+    Pure Python business logic.
+    Fetch shortlisted candidates for a job.
     """
+
+    screenings_collection = db["screenings"]
+    candidates_collection = db["candidates"]
+    jobs_collection = db["jobs"]
+
+    # Step 1: Find active job by title
+    job = jobs_collection.find_one(
+        {
+            "title": {"$regex": job_title, "$options": "i"},
+            "is_active": True
+        }
+    )
+
+    if not job:
+        return [{
+            "error": f"No active job found with title: {job_title}"
+        }]
+
+    job_id = job["_id"]
+    actual_job_title = job.get("title", job_title)
+
+    # Step 2: Find shortlisted screenings
+    screenings = list(
+        screenings_collection.find({
+            "job_id": job_id,
+            "status": "shortlisted"
+        })
+    )
+
+    top_candidates = _select_top_candidates(screenings)
+
+    if not top_candidates:
+        return [{
+            "error": f"No shortlisted candidates found for job: {actual_job_title}"
+        }]
+
+    # Step 3: Fetch candidate details
+    results = []
+
+    for screening in top_candidates:
+        candidate = candidates_collection.find_one({
+            "_id": screening["candidate_id"]
+        })
+
+        if not candidate:
+            continue
+
+        results.append({
+            "candidate_id": str(candidate["_id"]),
+            "name": (
+                f"{candidate.get('first_name', '')} "
+                f"{candidate.get('last_name', '')}"
+            ).strip(),
+            "email": candidate.get("email"),
+            "job_id": str(job_id),
+            "job_title": actual_job_title,
+        })
+
+    if not results:
+        return [{
+            "error": "No valid candidate records found"
+        }]
+
+    return results
+
+
+def _create_interview_meet_link(start_time: str) -> Dict:
+    """
+    Create real Google Meet link using Google Calendar API.
+    """
+
     try:
         start_dt = parse_datetime(start_time)
         end_dt = start_dt + timedelta(minutes=30)
 
-        return {
-            "meet_link": "https://meet.mock/interview123",
-            "event_id": "mock_event_123",
-            "start_time": start_dt.isoformat(),
-            "end_time": end_dt.isoformat()
-        }
-    except ValueError as e:
-        return {"error": str(e)}
+        creds = Credentials.from_authorized_user_file(
+            "credentials/token.json",
+            scopes=["https://www.googleapis.com/auth/calendar"]
+        )
 
-@tool
-def schedule_interviews(
-    selected_candidates: List[Dict],
+        service = build(
+            "calendar",
+            "v3",
+            credentials=creds
+        )
+
+        event = {
+            "summary": "Interview Meeting",
+            "description": "Scheduled interview session",
+            "start": {
+                "dateTime": start_dt.isoformat(),
+                "timeZone": "Asia/Karachi"
+            },
+            "end": {
+                "dateTime": end_dt.isoformat(),
+                "timeZone": "Asia/Karachi"
+            },
+            "conferenceData": {
+                "createRequest": {
+                    "requestId": f"interview-{int(start_dt.timestamp())}",
+                    "conferenceSolutionKey": {
+                        "type": "hangoutsMeet"
+                    }
+                }
+            }
+        }
+
+        created_event = service.events().insert(
+            calendarId="primary",
+            body=event,
+            conferenceDataVersion=1
+        ).execute()
+
+        meet_link = (
+            created_event.get("hangoutLink")
+            or created_event.get(
+                "conferenceData",
+                {}
+            ).get(
+                "entryPoints",
+                [{}]
+            )[0].get("uri")
+        )
+
+        if not meet_link:
+            return {
+                "error": "Google Meet link could not be generated"
+            }
+
+        return {
+            "meet_link": meet_link,
+            "event_id": created_event["id"],
+            "start_time": start_dt.isoformat(),
+            "end_time": end_dt.isoformat(),
+        }
+
+    except Exception as e:
+        return {
+            "error": f"Google Meet creation failed: {str(e)}"
+        }
+
+
+def _schedule_interviews(
     scheduled_at: str,
-    interviewer_email: str = "mo.asim.murtaz@gmail.com"
+    job_title: str,
+    interviewer_email: str
 ) -> str:
     """
-    Create interview records in MongoDB interviews collection.
-
-    Stores:
-    - candidate_id
-    - meet_link
-    - scheduled_at
-    - status
-    - interviewer_email
-    - created_at
-    - updated_at
-
-    Args:
-        selected_candidates (List[Dict]):
-            Output from fetch_candidates_status/select_top_candidates
-
-        scheduled_at (str):
-            Natural language datetime string
-            Example:
-                "tomorrow 3pm"
-                "next Monday 10am"
-
-        interviewer_name (str):
-            Name of interviewer
-
-    Returns:
-        str: Success or error message
+    Sequential interview scheduler:
+    - 30 min slots per candidate
+    - unique Google Meet per candidate
+    - no overlap for interviewer
     """
 
     interviews_collection = db["interviews"]
 
-    try:
-        # Parse date
-        scheduled_dt = parse_datetime(scheduled_at)
+    selected_candidates = _fetch_candidates_status(job_title)
 
-        # Generate mock meet link once
-        meet_data = create_interview_meet_link.invoke({
-            "start_time": scheduled_at
-        })
-
-        if "error" in meet_data:
-            return f"Error generating meet link: {meet_data['error']}"
-
-        inserted_ids = []
-
-        for candidate in selected_candidates:
-            candidate_id = candidate.get("candidate_id")
-
-            if not candidate_id:
-                continue
-
-            try:
-                candidate_object_id = ObjectId(candidate_id)
-            except Exception:
-                continue
-
-            interview_doc = {
-                "candidate_id": candidate_object_id,
-                "meet_link": meet_data["meet_link"],
-                "scheduled_at": scheduled_dt,
-                "status": "scheduled",
-                "interviewer_email": interviewer_email,
-                "notes": "",
-                "created_at": datetime.utcnow(),
-                "updated_at": datetime.utcnow()
-            }
-
-            result = interviews_collection.insert_one(interview_doc)
-            inserted_ids.append(str(result.inserted_id))
-
-        if not inserted_ids:
-            return "No valid candidates found for interview scheduling."
-
-        return (
-            f"Scheduled interviews for {len(inserted_ids)} candidates.\n"
-            f"Meet Link: {meet_data['meet_link']}\n"
-            f"Interview IDs: {inserted_ids}"
+    if (
+        not selected_candidates
+        or (len(selected_candidates) == 1 and "error" in selected_candidates[0])
+    ):
+        error_msg = (
+            selected_candidates[0].get("error", "No candidates found")
+            if selected_candidates
+            else "No candidates found"
         )
+        return f"Error fetching candidates: {error_msg}"
 
+    job_id = selected_candidates[0].get("job_id")
+    job_title_actual = selected_candidates[0].get("job_title", job_title)
+
+    if not job_id:
+        return "Error: job_id missing from candidate data"
+
+    try:
+        base_time = parse_datetime(scheduled_at)
     except Exception as e:
-        return f"Error scheduling interviews: {str(e)}"
+        return f"Error parsing interview time: {str(e)}"
 
-# @tool
-# def send_interview_emails(
-#     selected_candidates: List[Dict],
-#     meet_link: str,
-#     scheduled_at: str
-# ) -> str:
-#     """
-#     Send interview invitation emails to selected candidates.
-#
-#     Sends personalized email invitations with meeting link and scheduled time.
-#
-#     Args:
-#         selected_candidates (List[Dict]): List of candidates with 'name', 'email', 'job_title'.
-#         meet_link (str): Google Meet link to include in email.
-#         scheduled_at (str): Scheduled interview time (formatted string).
-#
-#     Returns:
-#         str: Success message or error message.
-#     """
-#     try:
-#         return send_interview_invitation_emails(selected_candidates, meet_link, scheduled_at)
-#     except Exception as e:
-#         return f"Error: Failed to send interview emails: {str(e)}"
+    SLOT_DURATION = 30  # minutes
 
-@tool
-def send_interview_emails() -> str:
-    """
-    Read interviews collection, find all scheduled interviews,
-    fetch candidate email using candidate_id,
-    and send interview invitation emails to:
-    1. Candidate
-    2. Interviewer (directly using stored interviewer_email)
+    inserted_ids = []
 
-    Assumption:
-    - interviewer_email is stored directly inside interviews collection
+    for index, candidate in enumerate(selected_candidates):
 
-    Returns:
-        str: Success or error message
-    """
+        candidate_id = candidate.get("candidate_id")
+        if not candidate_id:
+            continue
 
-    try:
-        interviews_collection = db["interviews"]
-        candidates_collection = db["candidates"]
+        try:
+            candidate_object_id = ObjectId(candidate_id)
+            job_object_id = ObjectId(job_id)
+        except Exception:
+            continue
 
-        # Fetch all scheduled interviews
-        scheduled_interviews = list(
-            interviews_collection.find({
-                "status": "scheduled"
-            })
+        # ⬇️ KEY CHANGE: unique time per candidate
+        candidate_time = base_time + timedelta(minutes=index * SLOT_DURATION)
+
+        # ⬇️ UNIQUE MEET per candidate
+        meet_data = _create_interview_meet_link(
+            candidate_time.isoformat()
         )
 
-        if not scheduled_interviews:
-            return "No scheduled interviews found."
+        if not meet_data or "error" in meet_data:
+            continue
 
-        emails_sent = 0
-        skipped = 0
+        interview_doc = {
+            "candidate_id": candidate_object_id,
+            "job_id": job_object_id,
+            "job_title": job_title_actual,
 
-        for interview in scheduled_interviews:
-            try:
-                candidate_id = interview.get("candidate_id")
-                interviewer_email = interview.get("interviewer_email")
-                meet_link = interview.get("meet_link")
-                scheduled_at = interview.get("scheduled_at")
-                job_title = interview.get("job_title", "Interview")
+            # unique per candidate
+            "scheduled_at": candidate_time,
+            "meet_link": meet_data["meet_link"],
 
-                if not candidate_id or not interviewer_email:
-                    skipped += 1
-                    continue
+            "status": "scheduled",
+            "interviewer_email": interviewer_email,
 
-                # ----------------------------
-                # Fetch Candidate Details
-                # ----------------------------
-                candidate = candidates_collection.find_one({
-                    "_id": ObjectId(candidate_id)
-                })
+            # important for debugging + UI
+            "slot_index": index,
+            "created_at": datetime.utcnow(),
+            "updated_at": datetime.utcnow(),
+        }
 
-                if not candidate:
-                    skipped += 1
-                    continue
+        result = interviews_collection.insert_one(interview_doc)
+        inserted_ids.append(str(result.inserted_id))
 
-                candidate_name = (
-                    f"{candidate.get('first_name', '')} "
-                    f"{candidate.get('last_name', '')}"
-                ).strip()
+    if not inserted_ids:
+        return "No valid candidates could be scheduled."
 
-                candidate_email = candidate.get("email")
+    return (
+        f"Scheduled {len(inserted_ids)} interviews successfully.\n"
+        f"Each interview is 30 minutes apart.\n"
+        f"Interview IDs: {inserted_ids}"
+    )
 
-                if not candidate_email:
-                    skipped += 1
-                    continue
 
-                # ----------------------------
-                # Send Email to Candidate
-                # ----------------------------
-                candidate_payload = [
+def _send_interview_emails() -> str:
+    """
+    Read interviews collection and send emails.
+    """
+
+    interviews_collection = db["interviews"]
+    candidates_collection = db["candidates"]
+
+    scheduled_interviews = list(
+        interviews_collection.find({
+            "status": "scheduled",
+            "$or": [
+                {"email_sent": False},
+                {"email_sent": {"$exists": False}}
+            ]
+        })
+    )
+
+    if not scheduled_interviews:
+        return "No scheduled interviews found."
+
+    emails_sent = 0
+    skipped = 0
+
+    for interview in scheduled_interviews:
+        try:
+            candidate_id = interview.get("candidate_id")
+            interviewer_email = interview.get("interviewer_email")
+            meet_link = interview.get("meet_link")
+            scheduled_at = interview.get("scheduled_at")
+            job_title = interview.get("job_title", "Interview")
+
+            if not candidate_id or not interviewer_email:
+                skipped += 1
+                continue
+
+            # candidate_id may already be ObjectId
+            if isinstance(candidate_id, str):
+                candidate_id = ObjectId(candidate_id)
+
+            candidate = candidates_collection.find_one({
+                "_id": candidate_id
+            })
+
+            if not candidate:
+                skipped += 1
+                continue
+
+            candidate_name = (
+                f"{candidate.get('first_name', '')} "
+                f"{candidate.get('last_name', '')}"
+            ).strip()
+
+            candidate_email = candidate.get("email")
+
+            if not candidate_email:
+                skipped += 1
+                continue
+
+            # Candidate email
+            send_interview_invitation_emails(
+                selected_candidates=[
                     {
                         "name": candidate_name,
                         "email": candidate_email,
                         "job_title": job_title
                     }
-                ]
+                ],
+                meet_link=meet_link,
+                scheduled_at=str(scheduled_at)
+            )
 
-                send_interview_invitation_emails(
-                    selected_candidates=candidate_payload,
-                    meet_link=meet_link,
-                    scheduled_at=str(scheduled_at)
-                )
-
-                # ----------------------------
-                # Send Email to Interviewer
-                # ----------------------------
-                interviewer_payload = [
+            # Interviewer email
+            send_interview_invitation_emails(
+                selected_candidates=[
                     {
                         "name": "Interviewer",
                         "email": interviewer_email,
                         "job_title": f"Interview with {candidate_name}"
                     }
-                ]
+                ],
+                meet_link=meet_link,
+                scheduled_at=str(scheduled_at)
+            )
 
-                send_interview_invitation_emails(
-                    selected_candidates=interviewer_payload,
-                    meet_link=meet_link,
-                    scheduled_at=str(scheduled_at)
-                )
-
-                # ----------------------------
-                # Update Interview Status
-                # ----------------------------
-                interviews_collection.update_one(
-                    {"_id": interview["_id"]},
-                    {
-                        "$set": {
-                            "email_sent": True,
-                            "email_sent_at": datetime.utcnow()
-                        }
+            interviews_collection.update_one(
+                {"_id": interview["_id"]},
+                {
+                    "$set": {
+                        "email_sent": True,
+                        "email_sent_at": datetime.utcnow(),
+                        "updated_at": datetime.utcnow(),
                     }
-                )
+                }
+            )
 
-                emails_sent += 1
+            emails_sent += 1
 
-            except Exception:
-                skipped += 1
-                continue
+        except Exception:
+            skipped += 1
+            continue
 
-        return (
-            f"Interview emails processed successfully. "
-            f"Emails sent for {emails_sent} interviews. "
-            f"Skipped: {skipped}."
-        )
+    return (
+        f"Interview emails processed successfully. "
+        f"Emails sent for {emails_sent} interviews. "
+        f"Skipped: {skipped}."
+    )
 
-    except Exception as e:
-        return f"Error: Failed to send interview emails: {str(e)}"
+
+# =========================================================
+# TOOL WRAPPERS (THIN ONLY)
+# =========================================================
+
+@tool
+def fetch_candidates_status(job_title: str) -> List[Dict]:
+    """
+    Fetch shortlisted candidates for a given job title.
+    """
+    return _fetch_candidates_status(job_title)
+
+
+@tool
+def create_interview_meet_link(start_time: str) -> Dict:
+    """
+    Generate real Google Meet link for interview.
+    """
+    return _create_interview_meet_link(start_time)
+
+
+@tool
+def schedule_interviews(
+    scheduled_at: str,
+    job_title: str,
+    interviewer_email: str = "mo.asim.murtaza@gmail.com"
+) -> str:
+    """
+    Schedule interviews for shortlisted candidates.
+    """
+    return _schedule_interviews(
+        scheduled_at=scheduled_at,
+        job_title=job_title,
+        interviewer_email=interviewer_email
+    )
+
+
+@tool
+def send_interview_emails() -> str:
+    """
+    Send interview invitation emails for scheduled interviews.
+    """
+    return _send_interview_emails()
