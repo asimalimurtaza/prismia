@@ -8,6 +8,9 @@ INTERVIEW_SCHEMA = {
     # Reference to candidate from candidates collection
     "candidate_id": "ObjectId (ref: candidates)",
 
+    # Reference to job from jobs collection
+    "job_id": "ObjectId (ref: jobs)",
+
     # Google Meet link generated during scheduling
     "meet_link": "string",
 
