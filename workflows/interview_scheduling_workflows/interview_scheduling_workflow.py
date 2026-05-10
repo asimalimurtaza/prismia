@@ -56,7 +56,7 @@ def interview_agent_node(state: InterviewWorkflowState) -> InterviewWorkflowStat
 
     EXACT TOOL MAPPING — follow this strictly:
     - Message contains "fetch candidates" → call fetch_candidates_status with job_title, then STOP
-    - Message contains "schedule" → call schedule_interviews with scheduled_at and job_title, then STOP
+    - Message contains "schedule" → call schedule_interviews with selected_candidates, scheduled_at, and job_title, then STOP
     - Message contains "send email" → call send_interview_emails, then STOP
     - Message contains "suggest decision" → call suggest_interview_decision, then STOP
     - Message contains "submit feedback" → call submit_feedback, then STOP
