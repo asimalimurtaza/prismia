@@ -214,45 +214,29 @@ def _create_interview_meet_link(start_time: str) -> Dict:
 
 
 def _schedule_interviews(
+    selected_candidates: List[Dict],
     scheduled_at: str,
     job_title: str,
     interviewer_email: str
 ) -> str:
     """
     Sequential interview scheduler:
-    - 30 min slots per candidate
+    - uses selected_candidates directly
     - unique Google Meet per candidate
-    - no overlap for interviewer
+    - 30 min slot per candidate
     """
 
     interviews_collection = db["interviews"]
 
-    selected_candidates = _fetch_candidates_status(job_title)
-
-    if (
-        not selected_candidates
-        or (len(selected_candidates) == 1 and "error" in selected_candidates[0])
-    ):
-        error_msg = (
-            selected_candidates[0].get("error", "No candidates found")
-            if selected_candidates
-            else "No candidates found"
-        )
-        return f"Error fetching candidates: {error_msg}"
-
-    job_id = selected_candidates[0].get("job_id")
-    job_title_actual = selected_candidates[0].get("job_title", job_title)
-
-    if not job_id:
-        return "Error: job_id missing from candidate data"
+    if not selected_candidates:
+        return "No candidates provided for scheduling."
 
     try:
         base_time = parse_datetime(scheduled_at)
     except Exception as e:
         return f"Error parsing interview time: {str(e)}"
 
-    SLOT_DURATION = 30  # minutes
-
+    SLOT_DURATION = 30
     inserted_ids = []
 
     for index, candidate in enumerate(selected_candidates):
@@ -263,14 +247,13 @@ def _schedule_interviews(
 
         try:
             candidate_object_id = ObjectId(candidate_id)
-            job_object_id = ObjectId(job_id)
         except Exception:
             continue
 
-        # ⬇️ KEY CHANGE: unique time per candidate
-        candidate_time = base_time + timedelta(minutes=index * SLOT_DURATION)
+        candidate_time = base_time + timedelta(
+            minutes=index * SLOT_DURATION
+        )
 
-        # ⬇️ UNIQUE MEET per candidate
         meet_data = _create_interview_meet_link(
             candidate_time.isoformat()
         )
@@ -280,17 +263,17 @@ def _schedule_interviews(
 
         interview_doc = {
             "candidate_id": candidate_object_id,
-            "job_id": job_object_id,
-            "job_title": job_title_actual,
+            "job_title": job_title,
 
-            # unique per candidate
             "scheduled_at": candidate_time,
             "meet_link": meet_data["meet_link"],
 
             "status": "scheduled",
             "interviewer_email": interviewer_email,
 
-            # important for debugging + UI
+            "email_pending": True,
+            "email_sent": False,
+
             "slot_index": index,
             "created_at": datetime.utcnow(),
             "updated_at": datetime.utcnow(),
@@ -309,6 +292,24 @@ def _schedule_interviews(
     )
 
 
+@tool
+def schedule_interviews(
+    selected_candidates: List[Dict],
+    scheduled_at: str,
+    job_title: str,
+    interviewer_email: str = "mo.asim.murtaza@gmail.com"
+) -> str:
+    """
+    Schedule interviews using already selected candidates.
+    """
+
+    return _schedule_interviews(
+        selected_candidates=selected_candidates,
+        scheduled_at=scheduled_at,
+        job_title=job_title,
+        interviewer_email=interviewer_email
+    )
+
 def _send_interview_emails() -> str:
     """
     Read interviews collection and send emails.
@@ -320,10 +321,8 @@ def _send_interview_emails() -> str:
     scheduled_interviews = list(
         interviews_collection.find({
             "status": "scheduled",
-            "$or": [
-                {"email_sent": False},
-                {"email_sent": {"$exists": False}}
-            ]
+            "email_pending": True,
+            "email_sent": False
         })
     )
 
@@ -399,6 +398,7 @@ def _send_interview_emails() -> str:
                 {
                     "$set": {
                         "email_sent": True,
+                        "email_pending": False,
                         "email_sent_at": datetime.utcnow(),
                         "updated_at": datetime.utcnow(),
                     }

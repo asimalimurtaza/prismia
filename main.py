@@ -14,6 +14,8 @@ from tools.hr_interview_scheduling.internal.main_helpers import (
 from routes.resume_screening.jobs import router as jobs_router
 from routes.resume_screening.screenings import router as screenings_router
 # ────────────────────────────────────────────
+# ── Interview Module ──────────────────
+from routes.interviews import router as interviews_router
 
 class ChatRequest(BaseModel):
     session_id: str
@@ -41,6 +43,9 @@ app.include_router(hr_router)
 # Resume Screening routes
 app.include_router(jobs_router)
 app.include_router(screenings_router)
+
+# Interview routes
+app.include_router(interviews_router)
 
 # fastAPI endpoint
 @app.post("/agent/hr",response_model=ChatResponse)
