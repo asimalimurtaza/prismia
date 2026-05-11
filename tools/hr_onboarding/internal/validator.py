@@ -1,10 +1,21 @@
-def validate_employee_for_onboarding(employee: dict) -> None:
-    required = ["id", "full_name", "email", "department", "start_date"]
-    for field in required:
-        if not employee.get(field):
-            raise ValueError(f"Missing required employee field: {field}")
-    if employee.get("status") not in ("hired", "onboarding"):
+# tools/hr_onboarding/internal/employee_validator.py
+
+def validate_hired_employee(employee: dict) -> None:
+    """
+    Validates a candidate dict fetched from interview_feedback
+    joined with candidates + jobs before creating an onboarding record.
+    Fields come from: candidates.full_name, candidates.email,
+      jobs.job_role, interview_feedback.decision
+    """
+    required_fields = ["candidate_id", "full_name", "email", "job_role"]
+    missing = [f for f in required_fields if not employee.get(f)]
+    if missing:
         raise ValueError(
-            f"Employee {employee['full_name']} is not in 'hired' status. "
-            f"Current status: {employee.get('status')}"
+            f"Missing required fields: {missing}. Cannot proceed with onboarding."
+        )
+
+    if employee.get("decision") != "hired":
+        raise ValueError(
+            f"{employee.get('full_name')} has decision='{employee.get('decision')}'. "
+            f"Only candidates with decision='hired' can be onboarded."
         )
