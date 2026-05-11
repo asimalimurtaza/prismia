@@ -291,131 +291,121 @@ def _schedule_interviews(
         f"Interview IDs: {inserted_ids}"
     )
 
-
-@tool
-def schedule_interviews(
-    selected_candidates: List[Dict],
-    scheduled_at: str,
-    job_title: str,
-    interviewer_email: str = "mo.asim.murtaza@gmail.com"
-) -> str:
+def _send_interview_emails(interview) -> str:
     """
-    Schedule interviews using already selected candidates.
+    Send interview emails for ONE interview only.
+    Worker passes a single interview document.
     """
 
-    return _schedule_interviews(
-        selected_candidates=selected_candidates,
-        scheduled_at=scheduled_at,
-        job_title=job_title,
-        interviewer_email=interviewer_email
-    )
-
-def _send_interview_emails() -> str:
-    """
-    Read interviews collection and send emails.
-    """
+    from datetime import datetime, timezone
 
     interviews_collection = db["interviews"]
     candidates_collection = db["candidates"]
 
-    scheduled_interviews = list(
-        interviews_collection.find({
-            "status": "scheduled",
-            "email_pending": True,
-            "email_sent": False
-        })
-    )
-
-    if not scheduled_interviews:
-        return "No scheduled interviews found."
-
     emails_sent = 0
     skipped = 0
 
-    for interview in scheduled_interviews:
-        try:
-            candidate_id = interview.get("candidate_id")
-            interviewer_email = interview.get("interviewer_email")
-            meet_link = interview.get("meet_link")
-            scheduled_at = interview.get("scheduled_at")
-            job_title = interview.get("job_title", "Interview")
+    try:
+        candidate_id = interview.get("candidate_id")
+        interviewer_email = interview.get("interviewer_email")
+        meet_link = interview.get("meet_link")
+        scheduled_at = interview.get("scheduled_at")
+        job_title = interview.get("job_title", "Interview")
 
-            if not candidate_id or not interviewer_email:
-                skipped += 1
-                continue
+        if not candidate_id or not interviewer_email:
+            return "Missing candidate_id or interviewer_email."
 
-            # candidate_id may already be ObjectId
-            if isinstance(candidate_id, str):
-                candidate_id = ObjectId(candidate_id)
+        # candidate_id may already be ObjectId
+        if isinstance(candidate_id, str):
+            candidate_id = ObjectId(candidate_id)
 
-            candidate = candidates_collection.find_one({
-                "_id": candidate_id
-            })
+        candidate = candidates_collection.find_one({
+            "_id": candidate_id
+        })
 
-            if not candidate:
-                skipped += 1
-                continue
+        if not candidate:
+            return f"Candidate not found for candidate_id: {candidate_id}"
 
-            candidate_name = (
-                f"{candidate.get('first_name', '')} "
-                f"{candidate.get('last_name', '')}"
-            ).strip()
+        candidate_name = (
+            f"{candidate.get('first_name', '')} "
+            f"{candidate.get('last_name', '')}"
+        ).strip()
 
-            candidate_email = candidate.get("email")
+        candidate_email = candidate.get("email")
 
-            if not candidate_email:
-                skipped += 1
-                continue
+        if not candidate_email:
+            return "Candidate email not found."
 
-            # Candidate email
-            send_interview_invitation_emails(
-                selected_candidates=[
-                    {
-                        "name": candidate_name,
-                        "email": candidate_email,
-                        "job_title": job_title
-                    }
-                ],
-                meet_link=meet_link,
-                scheduled_at=str(scheduled_at)
-            )
-
-            # Interviewer email
-            send_interview_invitation_emails(
-                selected_candidates=[
-                    {
-                        "name": "Interviewer",
-                        "email": interviewer_email,
-                        "job_title": f"Interview with {candidate_name}"
-                    }
-                ],
-                meet_link=meet_link,
-                scheduled_at=str(scheduled_at)
-            )
-
-            interviews_collection.update_one(
-                {"_id": interview["_id"]},
+        # -----------------------------
+        # Send email to candidate
+        # -----------------------------
+        send_interview_invitation_emails(
+            selected_candidates=[
                 {
-                    "$set": {
-                        "email_sent": True,
-                        "email_pending": False,
-                        "email_sent_at": datetime.utcnow(),
-                        "updated_at": datetime.utcnow(),
-                    }
+                    "name": candidate_name,
+                    "email": candidate_email,
+                    "job_title": job_title
                 }
-            )
+            ],
+            meet_link=meet_link,
+            scheduled_at=str(scheduled_at)
+        )
 
-            emails_sent += 1
+        emails_sent += 1
 
-        except Exception:
-            skipped += 1
-            continue
+        # -----------------------------
+        # Send email to interviewer
+        # -----------------------------
+        send_interview_invitation_emails(
+            selected_candidates=[
+                {
+                    "name": "Interviewer",
+                    "email": interviewer_email,
+                    "job_title": f"Interview with {candidate_name}"
+                }
+            ],
+            meet_link=meet_link,
+            scheduled_at=str(scheduled_at)
+        )
 
-    return (
-        f"Interview emails processed successfully. "
-        f"Emails sent for {emails_sent} interviews. "
-        f"Skipped: {skipped}."
-    )
+        emails_sent += 1
+
+        # -----------------------------
+        # Mark interview as completed
+        # -----------------------------
+        interviews_collection.update_one(
+            {"_id": interview["_id"]},
+            {
+                "$set": {
+                    "email_sent": True,
+                    "email_pending": False,
+                    "email_processing": False,
+                    "email_sent_at": datetime.now(timezone.utc),
+                    "updated_at": datetime.now(timezone.utc),
+                }
+            }
+        )
+
+        return (
+            f"Interview emails sent successfully. "
+            f"Emails sent: {emails_sent}, "
+            f"Skipped: {skipped}"
+        )
+
+    except Exception as e:
+        print(f"Email sending error: {str(e)}")
+
+        interviews_collection.update_one(
+            {"_id": interview["_id"]},
+            {
+                "$set": {
+                    "email_processing": False,
+                    "updated_at": datetime.now(timezone.utc),
+                }
+            }
+        )
+
+        return f"Email sending failed: {str(e)}"
 
 
 # =========================================================
@@ -440,19 +430,25 @@ def create_interview_meet_link(start_time: str) -> Dict:
 
 @tool
 def schedule_interviews(
+    selected_candidates: List[Dict],
     scheduled_at: str,
     job_title: str,
-    interviewer_email: str = "mo.asim.murtaza@gmail.com"
+    interviewer_email: str = "ridaalimushtaq@gmail.com"
 ) -> str:
     """
-    Schedule interviews for shortlisted candidates.
+    Schedule interviews using exact candidates passed by workflow.
+    No re-fetching by job_title.
     """
+
+    if not selected_candidates:
+        return "No candidates provided for scheduling."
+
     return _schedule_interviews(
+        selected_candidates=selected_candidates,
         scheduled_at=scheduled_at,
         job_title=job_title,
         interviewer_email=interviewer_email
     )
-
 
 @tool
 def send_interview_emails() -> str:

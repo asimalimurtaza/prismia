@@ -33,29 +33,37 @@ def send_interview_invitation_emails(
         raise ValueError("SMTP_EMAIL or SMTP_PASSWORD environment variables not set.")
 
     server = smtplib.SMTP_SSL("smtp.gmail.com", 465)
+
     try:
         server.login(sender, password)
+        print("SMTP LOGIN SUCCESS")
 
         for candidate in selected_candidates:
-            body = f"""
-Hello {candidate['name']},
+            try:
+                body = f"""
+    Hello {candidate['name']},
 
-You are shortlisted for the interview for the {candidate['job_title']} role.
+    You are shortlisted for the interview for the {candidate['job_title']} role.
 
-📅 Time: {scheduled_at}
-🔗 Meet Link: {meet_link}
+    📅 Time: {scheduled_at}
+    🔗 Meet Link: {meet_link}
 
-Best regards,  
-HR Team
-"""
-            msg = MIMEText(body)
-            msg["Subject"] = "Interview Invitation"
-            msg["From"] = sender
-            msg["To"] = candidate["email"]
+    Best regards,  
+    HR Team
+    """
 
-            server.sendmail(sender, candidate["email"], msg.as_string())
+                msg = MIMEText(body)
+                msg["Subject"] = "Interview Invitation"
+                msg["From"] = sender
+                msg["To"] = candidate["email"]
 
-        return "Interview invitation emails sent successfully."
+                server.sendmail(sender, candidate["email"], msg.as_string())
+                print(f"Email SENT → {candidate['email']}")
+
+            except Exception as e:
+                print(f"FAILED for {candidate['email']}: {str(e)}")
+
+        return "Interview invitation emails processed"
+
     finally:
         server.quit()
-
