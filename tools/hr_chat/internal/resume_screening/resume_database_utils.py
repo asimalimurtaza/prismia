@@ -49,6 +49,7 @@ def get_resume_metadata(email: str):
         The resume metadata records or None if not found
 
         """
+    1
     doc = db.resumes.find_one({"candidate_email": email})
     if not doc:
         raise ValueError("Resume not found.")

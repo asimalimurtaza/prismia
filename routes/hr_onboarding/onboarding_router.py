@@ -2,12 +2,12 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from datetime import datetime
 import threading
-from models.hr.employee_model import (
+from models.hr_onboarding.employee_model import (
     get_hired_candidates,
     get_rejected_candidates,
     get_candidate_by_id,
 )
-from models.hr.onboarding_record_model import (
+from models.hr_onboarding.onboarding_record_model import (
     create_onboarding_record,
     update_onboarding_record,
     get_onboarding_record,

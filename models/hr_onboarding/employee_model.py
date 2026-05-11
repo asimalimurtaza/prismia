@@ -1,7 +1,5 @@
 from databases.mongo_db import db
-
 interview_feedback_col = db["interview_feedback"]
-
 
 def get_hired_candidates(job_role: str = None) -> list:
     pipeline = [

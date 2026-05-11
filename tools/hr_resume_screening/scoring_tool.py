@@ -1,5 +1,5 @@
 """
-tools/resume_screening/scoring_tool.py
+tools/hr_resume_screening/scoring_tool.py
 
 Deterministic scoring logic — NO LLM involved.
 

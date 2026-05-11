@@ -14,8 +14,8 @@ def seed():
     # USERS (Interviewers / HR)
     hr = User(
         name="HR Manager",
-        email="hr@test.com",
-        role="hr"
+        email="hr_onboarding@test.com",
+        role="hr_onboarding"
     )
 
     interviewer = User(

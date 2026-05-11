@@ -1,5 +1,5 @@
 """
-tools/resume_screening/feedback_tool.py
+tools/hr_resume_screening/feedback_tool.py
 
 Uses an LLM to generate a short, professional screening feedback paragraph.
 Feedback is strictly grounded in score data — no hallucination.

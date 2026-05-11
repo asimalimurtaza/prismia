@@ -1,5 +1,5 @@
 """
-workflows/resume_screening/state.py
+workflows/hr_resume_screening/state.py
 
 LangGraph State Schema for Resume Screening Workflow.
 """

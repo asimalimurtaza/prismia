@@ -1,5 +1,5 @@
 """
-tools/resume_screening/fetch_email_tool.py
+tools/hr_resume_screening/fetch_email_tool.py
 
 Fetches the latest unread Gmail message that has a PDF/DOCX attachment.
 Parses JD_ID from email subject line.

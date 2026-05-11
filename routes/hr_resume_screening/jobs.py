@@ -1,5 +1,5 @@
 """
-routes/resume_screening/jobs.py
+routes/hr_resume_screening/jobs.py
 
 Job Description management endpoints.
   POST   /resume-screening/jobs/          → create job (text form)
@@ -24,10 +24,9 @@ from fastapi import APIRouter, UploadFile, File, Form, HTTPException
 from pydantic import BaseModel
 from bson import ObjectId
 
-from tools.resume_screening.parse_tool import parse_resume
-from tools.resume_screening.embedding_tool import generate_embedding
-from tools.resume_screening.store_tool import _get_db
-
+from tools.hr_resume_screening.parse_tool import parse_resume
+from tools.hr_resume_screening.embedding_tool import generate_embedding
+from databases.mongo_db import db
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/resume-screening/jobs", tags=["Resume Screening - Jobs"])
 
@@ -43,7 +42,6 @@ def generate_jd_id() -> str:
         suffix = "".join(random.choices(chars, k=5))
         jd_id = f"JD_{suffix}"
         # Ensure uniqueness in DB
-        db = _get_db()
         if not db.jobs.find_one({"jd_id": jd_id}):
             return jd_id
 
@@ -81,7 +79,6 @@ def _serialize(job: dict) -> dict:
 
 @router.post("/")
 def create_job(job: JobCreate):
-    db = _get_db()
     jd_id = generate_jd_id()
     logger.info(f"[jobs] Creating job: '{job.title}' with ID: {jd_id}")
 
@@ -126,15 +123,14 @@ from datetime import datetime
 import os
 import logging
 
-from tools.resume_screening.parse_tool import parse_resume
-from tools.resume_screening.embedding_tool import generate_embedding
-from tools.resume_screening.store_tool import _get_db
-from tools.resume_screening.extract_jd_tool import extract_jd_data  # ✅ NEW IMPORT
+from tools.hr_resume_screening.parse_tool import parse_resume
+from tools.hr_resume_screening.embedding_tool import generate_embedding
+from tools.hr_resume_screening.extract_jd_tool import extract_jd_data  # ✅ NEW IMPORT
 
 logger = logging.getLogger(__name__)
 
 
-from tools.resume_screening.extract_jd_tool import extract_jd_data
+from tools.hr_resume_screening.extract_jd_tool import extract_jd_data
 
 
 @router.post("/upload")
@@ -145,7 +141,6 @@ async def upload_jd(
     education_requirement: str = Form(default=""),
     file: UploadFile = File(...)
 ):
-    db = _get_db()
 
     # ─────────────────────────────
     # Validate file
@@ -247,7 +242,6 @@ async def upload_jd(
 
 @router.get("/")
 def list_jobs():
-    db = _get_db()
     jobs = list(
         db.jobs.find({"is_active": True}, {"jd_embedding": 0})
         .sort("created_at", -1)
@@ -262,7 +256,6 @@ def list_jobs():
 
 @router.get("/{job_id}")
 def get_job(job_id: str):
-    db = _get_db()
     try:
         job = db.jobs.find_one({"_id": ObjectId(job_id)}, {"jd_embedding": 0})
     except Exception:
@@ -279,7 +272,6 @@ def get_job(job_id: str):
 
 @router.put("/{job_id}")
 def update_job(job_id: str, updates: JobUpdate):
-    db = _get_db()
     try:
         oid = ObjectId(job_id)
     except Exception:
@@ -310,7 +302,6 @@ def update_job(job_id: str, updates: JobUpdate):
 
 @router.delete("/{job_id}")
 def delete_job(job_id: str):
-    db = _get_db()
     try:
         oid = ObjectId(job_id)
     except Exception:
@@ -329,7 +320,6 @@ def delete_job(job_id: str):
 
 @router.patch("/{job_id}/toggle")
 def toggle_job_status(job_id: str):
-    db = _get_db()
 
     try:
         oid = ObjectId(job_id)

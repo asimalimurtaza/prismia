@@ -1,5 +1,5 @@
 """
-routes/resume_screening/screenings.py
+routes/hr_resume_screening/screenings.py
 
 Resume Screening endpoints.
   POST /resume-screening/screenings/upload  → HR uploads resume against selected job
@@ -15,9 +15,8 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../.
 
 from fastapi import APIRouter, UploadFile, File, Form, HTTPException
 from bson import ObjectId
-
-from tools.resume_screening.store_tool import _get_db
-from workflows.resume_screening.workflow import run_resume_screening
+from databases.mongo_db import db
+from workflows.resume_screening_workflows.workflow import run_resume_screening
 
 logger = logging.getLogger(__name__)
 router = APIRouter(
@@ -69,7 +68,6 @@ async def screen_uploaded_resume(
         raise HTTPException(status_code=400, detail="Uploaded file is empty.")
 
     # Validate job exists
-    db = _get_db()
     try:
         job = db.jobs.find_one({"_id": ObjectId(job_id)}, {"title": 1, "jd_id": 1})
     except Exception:
@@ -150,7 +148,6 @@ def list_screenings(
       - status:    "shortlisted" or "rejected"
       - min_score: minimum final_score threshold
     """
-    db = _get_db()
 
     # Build filter
     query = {}
@@ -211,7 +208,6 @@ def list_screenings(
 @router.get("/{screening_id}")
 def get_screening(screening_id: str):
     """Get full screening detail including feedback and breakdown."""
-    db = _get_db()
     try:
         s = db.screenings.find_one(
             {"_id": ObjectId(screening_id)},

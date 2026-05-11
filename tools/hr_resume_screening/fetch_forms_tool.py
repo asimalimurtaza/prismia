@@ -1,5 +1,5 @@
 """
-tools/resume_screening/fetch_forms_tool.py
+tools/hr_resume_screening/fetch_forms_tool.py
 
 Fetches resume file uploads submitted via Google Forms.
 Strategy:

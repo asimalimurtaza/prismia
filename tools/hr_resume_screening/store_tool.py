@@ -1,33 +1,16 @@
 """
-tools/resume_screening/store_tool.py
+tools/hr_resume_screening/store_tool.py
 
 MongoDB persistence for candidates, resumes, and screenings.
 Handles duplicate prevention and upsert logic.
 """
-
-import os
 import logging
 from datetime import datetime
 from typing import Optional, Tuple
-
-from pymongo import MongoClient, errors
 from bson import ObjectId
+from databases.mongo_db import db
 
 logger = logging.getLogger(__name__)
-
-MONGO_URI = os.getenv("MONGO_URI", "mongodb://localhost:27017")
-DB_NAME = os.getenv("MONGO_DB_NAME", "prismia")
-
-_client: Optional[MongoClient] = None
-
-
-def _get_db():
-    global _client
-    if _client is None:
-        logger.info("[store_tool] Connecting to MongoDB...")
-        _client = MongoClient(MONGO_URI, serverSelectionTimeoutMS=5000)
-    return _client[DB_NAME]
-
 
 # ─────────────────────────────────────────────
 # Candidate
@@ -40,7 +23,7 @@ def upsert_candidate(email: str, full_name: str, phone: Optional[str], source: s
     Returns:
         (candidate_id: str, is_new: bool)
     """
-    db = _get_db()
+
     email = email.lower().strip()
     now = datetime.utcnow()
 
@@ -75,7 +58,6 @@ def store_resume(candidate_id: str, raw_text: str, file_name: str,
     Returns:
         resume_id: str
     """
-    db = _get_db()
     doc = {
         "candidate_id": ObjectId(candidate_id),
         "raw_text": raw_text,
@@ -96,7 +78,6 @@ def store_resume(candidate_id: str, raw_text: str, file_name: str,
 
 def fetch_job(job_id: str) -> Optional[dict]:
     """Fetch a job document by its string ID."""
-    db = _get_db()
     try:
         job = db.jobs.find_one({"_id": ObjectId(job_id)})
     except Exception as e:
@@ -134,7 +115,6 @@ def store_screening(
     Returns:
         screening_id: str
     """
-    db = _get_db()
     now = datetime.utcnow()
 
     filter_query = {
@@ -179,7 +159,6 @@ def store_screening(
 
 def ensure_indexes():
     """Create required MongoDB indexes. Call once at startup."""
-    db = _get_db()
     db.candidates.create_index("email", unique=True)
     db.screenings.create_index(
         [("candidate_id", 1), ("job_id", 1)], unique=True
