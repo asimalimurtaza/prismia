@@ -4,7 +4,7 @@ from utils.csv_parser import parse_candidates_csv
 from utils.any_file_parser import parse_files
 from tools.hr_chat.internal.chat.chat_database_utils import insert_candidate
 
-router = APIRouter(prefix="/hr", tags=["HR"])
+router = APIRouter(prefix="/hr_onboarding", tags=["HR"])
 
 @router.post("/upload-candidates")
 async def upload_candidates(file: UploadFile = File(...)):

@@ -1,7 +1,7 @@
 from datetime import datetime
 from bson import ObjectId
 from databases.mongo_db import db
-from models.interview_feedback import create_feedback_document
+from models.hr_interviews.interview_feedback import create_feedback_document
 from langchain_groq import ChatGroq
 import os
 

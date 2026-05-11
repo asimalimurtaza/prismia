@@ -1,11 +1,11 @@
 from langchain_core.tools import tool
 from datetime import datetime
-from models.hr.employee_model import (
+from models.hr_onboarding.employee_model import (
     get_hired_candidates,
     get_rejected_candidates,
     get_candidate_by_id,
 )
-from models.hr.onboarding_record_model import (
+from models.hr_onboarding.onboarding_record_model import (
     create_onboarding_record,
     update_onboarding_record,
     get_onboarding_record,
@@ -108,7 +108,7 @@ def assign_equipment(candidate_id: str) -> str:
             "Access card — to be prepared by Admin",
             "Mechanical keyboard — to be prepared by IT",
         ]
-    elif "hr" in job_role or "coordinator" in job_role:
+    elif "hr_onboarding" in job_role or "coordinator" in job_role:
         equipment_list = [
             "MacBook Air — to be prepared by IT",
             "External monitor — to be prepared by IT",
@@ -200,7 +200,7 @@ def assign_initial_tasks(candidate_id: str) -> str:
             "Submit all required HR documents",
             "Complete first code review with buddy",
         ]
-    elif "hr" in job_role:
+    elif "hr_onboarding" in job_role:
         tasks = [
             "Shadow HR team for first two days",
             "Read HR policies and procedures document",

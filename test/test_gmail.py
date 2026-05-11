@@ -2,7 +2,7 @@ import sys, os
 sys.path.insert(0, os.getcwd())
 from dotenv import load_dotenv
 load_dotenv()
-from workflows.resume_screening.workflow import run_resume_screening
+from workflows.resume_screening_workflows.workflow import run_resume_screening
 
 result = run_resume_screening(
     source='gmail',

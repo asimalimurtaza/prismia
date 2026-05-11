@@ -3,19 +3,17 @@ from pydantic import BaseModel
 from langchain_core.messages import HumanMessage
 from fastapi.middleware.cors import CORSMiddleware
 
-from workflows.onboarding_workflows.onboarding_workflow import onboarding_workflow_app
-from routes.onboarding_router import router as onboarding_router
+from routes.hr_onboarding.onboarding_router import router as onboarding_router
 from workflows.chat_workflows.agent_chat_workflow import agent_app
 from workflows.chat_workflows.sub_workflows.resume_screening_workflow import resume_workflow_app
 from workflows.interview_scheduling_workflows.interview_scheduling_workflow import interview_workflow_app
-from routes.hr_chat import router as hr_router
+from routes.hr_chat.hr_chat import router as hr_router
 from tools.hr_interview_scheduling.internal.main_helpers import (
-    extract_last_ai_message,
-    try_resolve_interviewer_and_annotate
+    extract_last_ai_message
 )
-from routes.resume_screening.jobs import router as jobs_router
-from routes.resume_screening.screenings import router as screenings_router
-from routes.interviews import router as interviews_router
+from routes.hr_resume_screening.jobs import router as jobs_router
+from routes.hr_resume_screening.screenings import router as screenings_router
+from routes.hr_interviews.interviews import router as interviews_router
 
 class ChatRequest(BaseModel):
     session_id: str

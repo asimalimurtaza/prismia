@@ -1,5 +1,5 @@
 """
-workflows/resume_screening/workflow.py
+workflows/hr_resume_screening/workflow.py
 
 LangGraph Resume Screening Workflow — updated with:
   - JD_ID extraction and validation for Gmail source
@@ -12,19 +12,20 @@ from typing import Literal
 
 from langgraph.graph import StateGraph, END
 
-from workflows.resume_screening.state import ResumeScreeningState
-from tools.resume_screening.fetch_email_tool import fetch_latest_resume_from_gmail
-from tools.resume_screening.fetch_forms_tool import fetch_latest_resume_from_forms
-from tools.resume_screening.file_upload_tool import fetch_from_file_upload
-from tools.resume_screening.parse_tool import parse_resume
-from tools.resume_screening.extract_tool import extract_resume_data
-from tools.resume_screening.embedding_tool import compute_semantic_similarity
-from tools.resume_screening.scoring_tool import run_scoring
-from tools.resume_screening.feedback_tool import generate_feedback
-from tools.resume_screening.store_tool import (
+from workflows.resume_screening_workflows.state import ResumeScreeningState
+from tools.hr_resume_screening.fetch_email_tool import fetch_latest_resume_from_gmail
+from tools.hr_resume_screening.fetch_forms_tool import fetch_latest_resume_from_forms
+from tools.hr_resume_screening.file_upload_tool import fetch_from_file_upload
+from tools.hr_resume_screening.parse_tool import parse_resume
+from tools.hr_resume_screening.extract_tool import extract_resume_data
+from tools.hr_resume_screening.embedding_tool import compute_semantic_similarity
+from tools.hr_resume_screening.scoring_tool import run_scoring
+from tools.hr_resume_screening.feedback_tool import generate_feedback
+from tools.hr_resume_screening.store_tool import (
     upsert_candidate, store_resume, fetch_job,
-    store_screening, ensure_indexes, _get_db
+    store_screening, ensure_indexes
 )
+from databases.mongo_db import db
 
 logger = logging.getLogger(__name__)
 
@@ -111,7 +112,6 @@ def node_validate_jd_id(state: ResumeScreeningState) -> dict:
 
     # JD_ID found — look up the job in MongoDB
     jd_id = state["jd_id"]
-    db = _get_db()
     job = db.jobs.find_one({"jd_id": jd_id, "is_active": True})
 
     if not job:

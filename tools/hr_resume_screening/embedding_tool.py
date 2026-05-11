@@ -1,5 +1,5 @@
 """
-tools/resume_screening/embedding_tool.py
+tools/hr_resume_screening/embedding_tool.py
 
 Generates text embeddings using sentence-transformers directly
 (no langchain-huggingface wrapper needed — uses sentence-transformers==5.2.2

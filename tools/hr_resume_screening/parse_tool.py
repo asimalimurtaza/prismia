@@ -1,5 +1,5 @@
 """
-tools/resume_screening/parse_tool.py
+tools/hr_resume_screening/parse_tool.py
 
 Parses PDF or DOCX file bytes into raw plain text.
 Dependencies (from your requirements.txt):

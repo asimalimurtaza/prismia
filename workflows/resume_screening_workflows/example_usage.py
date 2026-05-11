@@ -28,8 +28,8 @@ logging.basicConfig(
 
 def seed_sample_job() -> str:
     """Insert a sample job and return its ID."""
-    client = MongoClient(os.getenv("MONGO_URI", "mongodb://localhost:27017"))
-    db = client[os.getenv("MONGO_DB_NAME", "prismia")]
+    client = MongoClient(os.getenv("MONGO_URI"))
+    db = client[os.getenv("prismia")]
 
     job = {
         "title": "Senior Python Developer",
@@ -63,8 +63,8 @@ def seed_sample_job() -> str:
 
 def run_from_file(resume_path: str, job_id: str):
     """Screen a resume from a local file path."""
-    #from resume_screening.workflows.workflow import run_resume_screening
-    from workflows.resume_screening.workflow import run_resume_screening
+    #from hr_resume_screening.workflows.workflow import run_resume_screening
+    from workflows.resume_screening_workflows.workflow import run_resume_screening
 
     print(f"\n🚀 Screening resume: {resume_path}")
     print(f"   Against job ID: {job_id}\n")
@@ -86,8 +86,8 @@ def run_from_file(resume_path: str, job_id: str):
 
 def run_from_gmail(job_id: str):
     """Screen the latest unread Gmail resume for a job."""
-    #from resume_screening.workflows.workflow import run_resume_screening
-    from workflows.resume_screening.workflow import run_resume_screening
+    #from hr_resume_screening.workflows.workflow import run_resume_screening
+    from workflows.resume_screening_workflows.workflow import run_resume_screening
 
     print(f"\n📧 Fetching resume from Gmail...")
     result = run_resume_screening(source="gmail", job_id=job_id)
@@ -101,8 +101,8 @@ def run_from_gmail(job_id: str):
 
 def run_from_forms(job_id: str):
     """Screen the latest unprocessed Google Forms submission."""
-    #from resume_screening.workflows.workflow import run_resume_screening
-    from workflows.resume_screening.workflow import run_resume_screening
+    #from hr_resume_screening.workflows.workflow import run_resume_screening
+    from workflows.resume_screening_workflows.workflow import run_resume_screening
 
     print(f"\n📋 Fetching resume from Google Forms...")
     result = run_resume_screening(source="forms", job_id=job_id)

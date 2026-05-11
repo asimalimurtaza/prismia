@@ -1,5 +1,5 @@
 """
-tools/resume_screening/extract_tool.py
+tools/hr_resume_screening/extract_tool.py
 
 Uses an LLM (via Groq) to extract structured data from raw resume text.
 Output schema:

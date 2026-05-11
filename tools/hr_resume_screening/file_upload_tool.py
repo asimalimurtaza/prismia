@@ -1,5 +1,5 @@
 """
-tools/resume_screening/file_upload_tool.py
+tools/hr_resume_screening/file_upload_tool.py
 
 Handles direct file upload input (local path or raw bytes).
 Supports PDF and DOCX formats.

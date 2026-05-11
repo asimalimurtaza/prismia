@@ -3,8 +3,8 @@
 from dotenv import load_dotenv
 load_dotenv()
 
-from models.hr.employee_model import get_hired_candidates, get_rejected_candidates, get_candidate_by_id
-from models.hr.onboarding_record_model import create_onboarding_record, get_onboarding_record, update_onboarding_record
+from models.hr_onboarding.employee_model import get_hired_candidates, get_rejected_candidates, get_candidate_by_id
+from models.hr_onboarding.onboarding_record_model import create_onboarding_record, get_onboarding_record, update_onboarding_record
 from tools.hr_onboarding.internal.validator import validate_hired_employee
 from tools.hr_onboarding.internal.email_utils import send_welcome_email, send_rejection_email
 from datetime import datetime

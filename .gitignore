@@ -9,3 +9,4 @@
 *.cpython
 *.json
 /resumes
+/utils/resumes/*
