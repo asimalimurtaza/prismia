@@ -3,12 +3,8 @@ from pydantic import BaseModel
 from langchain_core.messages import HumanMessage
 from fastapi.middleware.cors import CORSMiddleware
 
-# ── Your module ───────────────────────────────────────────────────────────────
 from workflows.onboarding_workflows.onboarding_workflow import onboarding_workflow_app
 from routes.onboarding_router import router as onboarding_router
-# ─────────────────────────────────────────────────────────────────────────────
-
-# ── Teammates — commented out (missing env vars) ──────────────────────────────
 from workflows.chat_workflows.agent_chat_workflow import agent_app
 from workflows.chat_workflows.sub_workflows.resume_screening_workflow import resume_workflow_app
 from workflows.interview_scheduling_workflows.interview_scheduling_workflow import interview_workflow_app
@@ -19,7 +15,7 @@ from tools.hr_interview_scheduling.internal.main_helpers import (
 )
 from routes.resume_screening.jobs import router as jobs_router
 from routes.resume_screening.screenings import router as screenings_router
-# ─────────────────────────────────────────────────────────────────────────────
+from routes.interviews import router as interviews_router
 
 class ChatRequest(BaseModel):
     session_id: str
@@ -31,7 +27,6 @@ class ChatResponse(BaseModel):
 
 app = FastAPI()
 
-# ── CORS ──────────────────────────────────────────────────────────────────────
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -39,26 +34,20 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-# ─────────────────────────────────────────────────────────────────────────────
 
-# ── Your onboarding routes ────────────────────────────────────────────────────
 app.include_router(onboarding_router)
-# ─────────────────────────────────────────────────────────────────────────────
-
-# ── Teammates' routers — commented out ───────────────────────────────────────
 app.include_router(hr_router)
 app.include_router(jobs_router)
 app.include_router(screenings_router)
-# ─────────────────────────────────────────────────────────────────────────────
+app.include_router(interviews_router)
+
 
 @app.get("/")
 def root():
     return {"status": "Prismia onboarding service running"}
 
 
-# ── Teammates' endpoints — commented out ─────────────────────────────────────
-
-@app.post("/agent/hr", response_model=ChatResponse)
+@app.post("/agent/hr",response_model=ChatResponse)
 def run_hr_agent(req: ChatRequest):
     initial_state = {
         "session_id": req.session_id,
@@ -100,4 +89,3 @@ def run_hr_interview_scheduling(req: ChatRequest):
         return ChatResponse(response=response_text)
     except Exception as e:
         return ChatResponse(response=f"Interview workflow error: {str(e)}")
-# ─────────────────────────────────────────────────────────────────────────────
