@@ -10,7 +10,11 @@ from tools.hr_interview_scheduling.internal.datetime_utils import parse_datetime
 from bson import ObjectId
 
 from databases.mongo_db import db
-from tools.hr_interview_scheduling.interview_scheduling_tools import _schedule_interviews
+from langchain_core.messages import HumanMessage
+from workflows.interview_scheduling_workflows.interview_scheduling_workflow import (
+    interview_workflow_app,
+    InterviewWorkflowState
+)
 
 
 def process_shortlisted_candidates():
@@ -55,7 +59,7 @@ def process_shortlisted_candidates():
                 continue
 
             # ----------------------------
-            # 2. Fetch job details (FIXED ROOT ISSUE)
+            # 2. Fetch job details
             # ----------------------------
             job = jobs_collection.find_one({
                 "_id": ObjectId(job_id) if not isinstance(job_id, ObjectId) else job_id
@@ -83,14 +87,29 @@ def process_shortlisted_candidates():
             # ----------------------------
             # 4. Trigger scheduling tool
             # ----------------------------
-            result = _schedule_interviews(
-                selected_candidates=selected_candidates,
-                scheduled_at=scheduled_at,
-                job_title=job_title,
-                interviewer_email="mo.asim.murtaza@gmail.com"
-            )
+            initial_state = InterviewWorkflowState({
+                "session_id": f"trigger_{str(candidate['_id'])}",
+                "messages": [
+                    HumanMessage(content=f"""
+                    INTERVIEW_TRIGGER
 
-            print("Scheduling Result:", result)
+                    candidate_id: {candidate_id}
+                    candidate_email: {candidate_email}
+                    job_title: {job_title}
+                    scheduled_at: {scheduled_at}
+
+                    IMPORTANT:
+                    Schedule interview ONLY for this candidate.
+                    Do not fetch other candidates.
+                    Do not schedule top-ranked candidates.
+                    Use only this provided candidate.
+                    """)
+                ]
+            })
+
+            result = interview_workflow_app.invoke(initial_state)
+
+            print("Workflow Result:", result)
 
             # ----------------------------
             # 5. Mark as processed

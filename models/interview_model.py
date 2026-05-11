@@ -29,5 +29,13 @@ INTERVIEW_SCHEMA = {
 
     # created + updated timestamps
     "created_at": "datetime",
-    "updated_at": "datetime"
+    "updated_at": "datetime",
+
+    # Email has been queued but not yet successfully sent
+    "email_pending": "boolean",
+
+    # Email successfully sent to candidate
+    "email_sent": "boolean",
+
+    "email_processing": "boolean"
 }
