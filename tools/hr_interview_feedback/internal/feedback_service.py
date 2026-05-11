@@ -124,14 +124,9 @@ def get_llm_decision(
     strengths: str,
     weaknesses: str,
 ) -> dict:
-    """
-    Fetch job description from jobs collection using interview's job_id,
-    then ask LLM to suggest hired/rejected/on_hold based on scores and JD.
-    """
     interviews_col = db["interviews"]
     jobs_col = db["jobs"]
 
-    # 1. Get interview to find job_id
     try:
         interview_oid = ObjectId(interview_id)
     except Exception:
@@ -141,22 +136,21 @@ def get_llm_decision(
     if not interview:
         return {"error": "Interview not found"}
 
-    job_id = interview.get("job_id")
-    if not job_id:
-        return {"error": "No job_id found on this interview document"}
+    # Use job_title directly from interview document
+    job_title = interview.get("job_title", "")
 
-    # 2. Fetch job description
-    job = jobs_col.find_one({"_id": job_id})
-    if not job:
-        return {"error": "Job not found"}
+    # Find job by title
+    job = None
+    if job_title:
+        job = jobs_col.find_one(
+            {"title": {"$regex": job_title, "$options": "i"}, "is_active": True}
+        )
 
-    job_title = job.get("title", "Unknown Role")
-    job_description = job.get("description", "")
-    required_skills = ", ".join(job.get("required_skills", []))
-    min_experience = job.get("min_experience_years", "N/A")
-    education = job.get("education_requirement", "N/A")
+    job_description = job.get("description", "") if job else f"Role: {job_title}"
+    required_skills = ", ".join(job.get("required_skills", [])) if job else ""
+    min_experience = job.get("min_experience_years", "N/A") if job else "N/A"
+    education = job.get("education_requirement", "N/A") if job else "N/A"
 
-    # 3. Build prompt
     prompt = f"""
 You are an expert HR evaluator. Based on the job requirements and interview scores below,
 suggest whether the candidate should be hired, rejected, or put on hold.
@@ -177,16 +171,11 @@ QUALITATIVE FEEDBACK:
 - Strengths: {strengths}
 - Weaknesses: {weaknesses}
 
-Based on all of the above, provide:
-1. Decision: MUST be exactly one of: hired / rejected / on_hold
-2. Reasoning: A clear 2-3 sentence explanation for your decision
-
 Respond in this exact format:
 Decision: <hired|rejected|on_hold>
 Reasoning: <your reasoning here>
 """
 
-    # 4. Call LLM
     try:
         llm = ChatGroq(
             model=os.getenv("MODEL", "llama-3.3-70b-versatile"),
@@ -195,7 +184,6 @@ Reasoning: <your reasoning here>
         response = llm.invoke(prompt)
         content = response.content.strip()
 
-        # 5. Parse response
         lines = content.split("\n")
         decision = None
         reasoning = None
@@ -207,7 +195,7 @@ Reasoning: <your reasoning here>
                 reasoning = line.split(":", 1)[1].strip()
 
         if decision not in ("hired", "rejected", "on_hold"):
-            return {"error": f"LLM returned unexpected decision: {decision}"}
+            return {"error": f"LLM returned unexpected decision: {decision}"}git 
 
         return {
             "decision": decision,
