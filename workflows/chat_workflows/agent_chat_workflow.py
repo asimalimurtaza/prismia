@@ -6,11 +6,22 @@ from langchain_groq import ChatGroq
 from langgraph.graph import StateGraph
 from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode
-from tools.hr_chat.agent_chat_tools import (add_candidate_agent, list_candidates, update_candidate,
-                                            delete_candidate, fetch_candidate_details,
-                                            candidate_exists, count_candidates,
-                                            search_candidates_by_status, resume_screening_workflow_sequential_full)
-from tools.hr_chat.resume_screening_tools import (fetch_resumes_from_source, parse_embed_resumes, rank_score_resumes)
+from tools.hr_chat.agent_chat_tools import (add_candidate_agent, get_candidate_resume, search_candidates_by_source, search_candidates_by_skill,
+                                            get_candidate_screening_history, get_top_candidates_for_job, get_job_details, list_active_jobs,
+                                            delete_candidate, fetch_candidate_details, candidate_exists, get_upcoming_interviews, update_interview_status,
+                                            get_recent_candidates, get_candidates_by_source, get_candidate_by_email,
+                                            get_resume_parsed_data, get_resume_text, list_uploaded_resumes,
+                                            get_resume_by_file_name, search_jobs_by_skill, get_job_by_jd_id,
+                                            get_jobs_by_experience, get_screening_details, get_shortlisted_candidates,
+                                            get_rejected_candidates, get_screening_feedback,
+                                            get_best_matching_candidate, get_interview_details,
+                                            get_candidate_interviews, get_interviews_by_status,
+                                            get_pending_email_interviews, get_interviewer_schedule,
+                                            list_candidates, count_candidates, update_candidate,
+                                            get_top_skills_from_resumes,get_todays_interviews,get_overdue_interviews,get_interviews_needing_email,
+                                            get_most_applied_jobs,get_best_candidate_for_interview,get_failed_screenings
+
+                                            )
 from stores.memory_store import MEMORY
 
 # CONSTANTS
@@ -24,11 +35,20 @@ if not MODEL:
     raise ValueError("MODEL is not set.")
 
 # TOOLS
-tools = [add_candidate_agent, list_candidates, update_candidate,
-         delete_candidate, fetch_candidate_details, candidate_exists,
-         count_candidates, search_candidates_by_status, fetch_resumes_from_source,
-         rank_score_resumes, parse_embed_resumes,
-         resume_screening_workflow_sequential_full]
+tools = [add_candidate_agent, get_candidate_resume, search_candidates_by_source, search_candidates_by_skill,
+                                            get_candidate_screening_history, get_top_candidates_for_job, get_job_details, list_active_jobs,
+                                            delete_candidate, fetch_candidate_details, candidate_exists, get_upcoming_interviews, update_interview_status,
+                                            list_candidates, count_candidates, update_candidate,get_recent_candidates, get_candidates_by_source, get_candidate_by_email,
+                                            get_resume_parsed_data, get_resume_text, list_uploaded_resumes,
+                                            get_resume_by_file_name, search_jobs_by_skill, get_job_by_jd_id,
+                                            get_jobs_by_experience, get_screening_details, get_shortlisted_candidates,
+                                            get_rejected_candidates, get_screening_feedback,
+                                            get_best_matching_candidate, get_interview_details,
+                                            get_candidate_interviews, get_interviews_by_status,
+                                            get_pending_email_interviews, get_interviewer_schedule,
+                                            get_top_skills_from_resumes,get_todays_interviews,get_overdue_interviews,get_interviews_needing_email,
+                                            get_most_applied_jobs,get_best_candidate_for_interview,get_failed_screenings
+         ]
 
 # LLM MODEL
 modelGROQ = ChatGroq(

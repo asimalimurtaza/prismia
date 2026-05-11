@@ -1,120 +1,207 @@
-from sqlalchemy import text
-from databases.postgres import get_db
-import json
-from models.hr_agent_models import Candidate
+from datetime import datetime
+from bson import ObjectId
+from databases.mongo_db import resumes_collection, screenings_collection, jobs_collection, candidates_collection, interviews_collection
 
-#done
-# plain DB function, don't touch this. this is not used by agent, it is used by add candidates function below from files
-def insert_candidate(first_name: str, last_name: str, email: str, phone: str, status: str) -> str:
-    db = next(get_db())
-    new_candidate = Candidate(
-        first_name=first_name,
-        last_name=last_name,
-        email=email,
-        phone=phone,
-        status=status
+
+
+
+def add_candidate(
+    full_name: str,
+    email: str,
+    phone: str,
+    source: str = "upload"
+):
+    candidate = {
+        "full_name": full_name,
+        "email": email,
+        "phone": phone,
+        "source": source,
+        "created_at": datetime.utcnow(),
+        "updated_at": datetime.utcnow()
+    }
+
+    result = candidates_collection.insert_one(candidate)
+
+    return {
+        "candidate_id": str(result.inserted_id),
+        "message": f"{full_name} added successfully"
+    }
+
+
+def get_candidate(candidate_id: str):
+    candidate = candidates_collection.find_one(
+        {"_id": ObjectId(candidate_id)},
+        {"resume_embedding": 0}
     )
-    db.add(new_candidate)
-    db.commit()
-    return f"Candidate {first_name} {last_name} added successfully."
 
-#done. this function uses above function to bulk insert. not an AGENT TOOL!
-def add_candidate(first_name: str, last_name: str, email: str, phone: str, status: str) -> str:
-    """
-    Adds a new candidate to the database.
-    Args:
-        first_name (str): The first name of the candidate.
-        last_name (str): The last name of the candidate.
-        email (str): The email of the candidate.
-        phone (str): The phone number of the candidate.
-        status (str): The status of the candidate.
-    Returns:
-        str: Confirmation message.
-    """
-    return insert_candidate(first_name, last_name, email, phone, status)
+    if not candidate:
+        return "Candidate not found"
 
-def insert_session(session_id: str, goal: str | None) -> None:
-    db = next(get_db())
-    db.execute(
-        text("""
-            INSERT INTO hr_chat_sessions (id, last_goal)
-            VALUES (:id, :goal)
-            ON CONFLICT (id)
-            DO UPDATE SET
-                last_goal = EXCLUDED.last_goal,
-                updated_at = now()
-        """),
+    candidate["_id"] = str(candidate["_id"])
+
+    return candidate
+
+def list_candidates(limit: int = 20):
+    candidates = []
+
+    cursor = candidates_collection.find().limit(limit)
+
+    for c in cursor:
+        c["_id"] = str(c["_id"])
+        candidates.append(c)
+
+    return candidates
+
+def update_candidate_status(candidate_id: str, status: str):
+
+    result = candidates_collection.update_one(
+        {"_id": ObjectId(candidate_id)},
         {
-            "id": session_id,
-            "goal": goal
+            "$set": {
+                "status": status,
+                "updated_at": datetime.utcnow()
+            }
         }
     )
-    db.commit()
 
-def insert_message(uuid: str, session_id: str, role: str, content: str) -> None:
-    db = next(get_db())
-    db.execute(
-        text("""
-            INSERT INTO hr_chat_messages (id, session_id, role, content)
-            VALUES (:id, :session_id, :role, :content)
-        """),
-        {
-            "id": uuid,
-            "session_id": session_id,
-            "role": role,
-            "content": content
-        }
+    if result.modified_count == 0:
+        return "No candidate updated"
+
+    return f"Candidate status updated to {status}"
+
+
+
+def create_job(
+    jd_id: str,
+    title: str,
+    description: str,
+    required_skills: list,
+    min_experience_years: int,
+    education_requirement: str,
+    jd_embedding: list
+):
+
+    job = {
+        "jd_id": jd_id,
+        "title": title,
+        "description": description,
+        "required_skills": required_skills,
+        "min_experience_years": min_experience_years,
+        "education_requirement": education_requirement,
+        "jd_embedding": jd_embedding,
+        "is_active": True,
+        "created_at": datetime.utcnow(),
+        "updated_at": datetime.utcnow()
+    }
+
+    result = jobs_collection.insert_one(job)
+
+    return {
+        "job_id": str(result.inserted_id),
+        "message": "Job created successfully"
+    }
+
+def get_active_jobs():
+
+    jobs = []
+
+    cursor = jobs_collection.find(
+        {"is_active": True},
+        {"jd_embedding": 0}
     )
-    db.commit()
+
+    for job in cursor:
+        job["_id"] = str(job["_id"])
+        jobs.append(job)
+
+    return jobs
 
 
-def insert_action(
-    uuid: str,
-    session_id: str,
-    tool_name: dict,
-    args: dict,
-    result: str
-) -> None:
-    db = next(get_db())
-    db.execute(
-        text("""
-            INSERT INTO hr_chat_actions
-                (id, session_id, tool_name, tool_args, tool_result)
-            VALUES (:id, :session_id, :tool_name, :tool_args, :tool_result)
-        """),
+def store_resume(
+    candidate_id: str,
+    raw_text: str,
+    file_name: str,
+    parsed_data: dict,
+    resume_embedding: list,
+    file_source: str = "upload"
+):
+
+    resume = {
+        "candidate_id": ObjectId(candidate_id),
+        "raw_text": raw_text,
+        "file_name": file_name,
+        "file_source": file_source,
+        "parsed_data": parsed_data,
+        "resume_embedding": resume_embedding,
+        "created_at": datetime.utcnow()
+    }
+
+    result = resumes_collection.insert_one(resume)
+
+    return {
+        "resume_id": str(result.inserted_id),
+        "message": "Resume stored successfully"
+    }
+
+def get_candidate_resume(candidate_id: str):
+
+    resume = resumes_collection.find_one({
+        "candidate_id": ObjectId(candidate_id)
+    })
+
+    if not resume:
+        return "Resume not found"
+
+    resume["_id"] = str(resume["_id"])
+
+    return resume
+
+def get_top_candidates(job_id: str, limit: int = 5):
+
+    screenings = []
+
+    cursor = screenings_collection.find(
         {
-            "id": uuid,
-            "session_id": session_id,
-            "tool_name": json.dumps(tool_name),
-            "tool_args": json.dumps(args),
-            "tool_result": result
+            "job_id": ObjectId(job_id),
+            "status": "shortlisted"
+        },
+        {
+            "resume_embedding": 0,
+            "jd_embedding": 0
         }
+    ).sort("final_score", -1).limit(limit)
+
+    for s in cursor:
+        s["_id"] = str(s["_id"])
+        screenings.append(s)
+
+    return screenings
+
+def search_candidates_by_skill(skill: str):
+
+    return list(
+        resumes_collection.find({
+            "parsed_data.skills": {
+                "$regex": skill,
+                "$options": "i"
+            }
+        })
     )
-    db.commit()
 
+def get_candidate_screening_history(candidate_id: str):
 
-def search_employees_in_db(query: str) -> list:
-    db = next(get_db())
-    employees = db.execute(
-        text("""
-            SELECT id, first_name, last_name, email, phone, job_position, status
-            FROM employees
-            WHERE first_name ILIKE :q
-               OR last_name ILIKE :q
-               OR email ILIKE :q
-               OR phone ILIKE :q
-        """),
-        {"q": f"%{query}%"}
-    ).fetchall()
+    screenings = list(
+        screenings_collection.find({
+            "candidate_id": ObjectId(candidate_id)
+        })
+    )
 
-    return [
-        {
-            "id": e.id,
-            "name": f"{e.first_name} {e.last_name}",
-            "email": e.email,
-            "phone": e.phone,
-            "job_position": e.job_position,
-            "status": e.status
-        }
-        for e in employees
-    ]
+    return screenings
+
+def get_upcoming_interviews():
+
+    return list(
+        interviews_collection.find({
+            "status": "scheduled"
+        }).sort("scheduled_at", 1)
+    )
