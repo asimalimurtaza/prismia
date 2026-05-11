@@ -5,14 +5,12 @@ from langgraph.graph.message import add_messages
 from tools.hr_onboarding.onboarding_tools import (
     fetch_hired_employees,
     create_onboarding_record,
-    assign_department_resources,
     send_welcome_email,
 )
 
 tools = [
     fetch_hired_employees,
     create_onboarding_record,
-    assign_department_resources,
     send_welcome_email,
 ]
 
@@ -29,9 +27,6 @@ def create_record_node(state: OnboardingWorkflowState) -> OnboardingWorkflowStat
     create_onboarding_record.invoke({"employee_id": state["employee_id"]})
     return state
 
-def assign_resources_node(state: OnboardingWorkflowState) -> OnboardingWorkflowState:
-    assign_department_resources.invoke({"employee_id": state["employee_id"]})
-    return state
 
 def send_email_node(state: OnboardingWorkflowState) -> OnboardingWorkflowState:
     send_welcome_email.invoke({"employee_id": state["employee_id"]})
@@ -40,7 +35,6 @@ def send_email_node(state: OnboardingWorkflowState) -> OnboardingWorkflowState:
 graph = StateGraph(OnboardingWorkflowState)
 graph.add_node("fetch_employee", fetch_employee_node)
 graph.add_node("create_record", create_record_node)
-graph.add_node("assign_resources", assign_resources_node)
 graph.add_node("send_email", send_email_node)
 
 graph.set_entry_point("fetch_employee")
