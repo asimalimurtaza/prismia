@@ -2,7 +2,6 @@ from fastapi import APIRouter, UploadFile, File, HTTPException
 from starlette.responses import JSONResponse
 from utils.csv_parser import parse_candidates_csv
 from utils.any_file_parser import parse_files
-from tools.hr_chat.internal.chat.chat_database_utils import insert_candidate
 
 router = APIRouter(prefix="/hr_onboarding", tags=["HR"])
 
@@ -19,17 +18,6 @@ async def upload_candidates(file: UploadFile = File(...)):
         raise HTTPException(status_code=400, detail=str(e))
 
     inserted = []
-    for c in candidates:
-        # map CSV columns to DB fields
-        inserted.append(
-            insert_candidate(
-                first_name=c.get("first_name", ""),
-                last_name=c.get("last_name", ""),
-                email=c.get("email", ""),
-                phone=c.get("phone", ""),
-                status=c.get("status", "")
-            )
-        )
 
     return {
         "count": len(inserted),

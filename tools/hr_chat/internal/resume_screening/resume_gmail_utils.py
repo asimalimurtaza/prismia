@@ -18,7 +18,7 @@ def load_gmail_creds(scopes: List[str], token_path) -> Credentials:
             creds.refresh(Request())
         else:
             flow = InstalledAppFlow.from_client_secrets_file(
-                "client_secret.json", scopes
+                "client_secret_494700528027-151olckr88fh5lh59kuec5v22s3b910n.apps.googleusercontent.com.json", scopes
             )
             creds = flow.run_local_server(port=8080)
 
