@@ -11,6 +11,8 @@ class ChatResponse(BaseModel):
     session_id: str
     target_agent: str
     response: str
+    plan_steps: Optional[List[str]] = None
+    requires_approval: bool = False
     status: str = "success"
 
 

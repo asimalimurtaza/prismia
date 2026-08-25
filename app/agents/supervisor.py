@@ -1,30 +1,39 @@
-from typing import TypedDict, List, Optional
+from typing import TypedDict, List, Optional, Dict, Any
 from pydantic import BaseModel, Field
 from langchain_core.messages import BaseMessage
 from langgraph.graph import StateGraph, END
 from langchain_core.language_models import BaseChatModel
 
 
-class RoutingDecision(BaseModel):
-    next_agent: str = Field(
+class MultiStepPlan(BaseModel):
+    summary: str = Field(..., description="Brief summary of the plan")
+    steps: List[str] = Field(
         ...,
-        description="The name of the target agent to route to: 'resume_screening', 'interview_scheduling', 'outreach', 'evaluation', or 'FINISH'"
+        description="Ordered list of agent steps to execute: 'resume_screening', 'interview_scheduling', 'outreach', 'evaluation'"
     )
-    instruction: str = Field(..., description="Specific instructions for the selected agent")
+    requires_approval: bool = Field(
+        False,
+        description="Set to true if any step involves sending formal emails, offer letters, or booking final interviews"
+    )
 
 
 class SupervisorState(TypedDict):
     session_id: str
     messages: List[BaseMessage]
     current_agent: Optional[str]
+    plan_steps: List[str]
+    current_step_index: int
+    requires_approval: bool
     agent_history: List[str]
+    step_results: List[Dict[str, Any]]
     final_response: Optional[str]
 
 
 class RecruitmentSupervisor:
     """
-    Supervisor / Orchestrator Agent that inspects incoming user goals and routes to
-    specialized sub-agents.
+    Supervisor Orchestrator Agent:
+    Parses complex recruiter goals, builds multi-step execution plans, enforces Human-In-The-Loop (HITL) approval checkpoints,
+    and coordinates worker sub-agents.
     """
     def __init__(self, llm: BaseChatModel):
         self.llm = llm
@@ -32,46 +41,60 @@ class RecruitmentSupervisor:
         self._register_nodes()
         self._wire_flow()
 
-    def route_intent(self, state: SupervisorState) -> SupervisorState:
+    def plan_and_route(self, state: SupervisorState) -> SupervisorState:
         msgs = state.get("messages", [])
         if not msgs:
-            return {**state, "current_agent": "FINISH"}
+            return {
+                **state,
+                "current_agent": "FINISH",
+                "plan_steps": [],
+                "current_step_index": 0,
+                "requires_approval": False
+            }
 
         last_user_msg = msgs[-1].content
         system_prompt = (
             "You are the Master Orchestrator of an AI Recruitment System.\n"
-            "Analyze the user's request and determine which specialized sub-agent should handle it:\n"
-            "- 'resume_screening': Bulk resume parsing, skill matching, candidate ranking against JDs.\n"
-            "- 'interview_scheduling': Scheduling interviews, slot checking, booking calls.\n"
-            "- 'outreach': Candidate communication, emailing, assessment invites, offer letters.\n"
-            "- 'evaluation': Candidate feedback summaries, interview scorecards, hiring recommendations.\n"
-            "- 'FINISH': If the request can be directly answered without specialized sub-agents."
+            "Break down the user's recruitment request into an ordered execution plan of sub-agent steps.\n"
+            "Available Agents:\n"
+            "- 'resume_screening': Bulk resume parsing, vector screening, skill gap analysis, candidate ranking.\n"
+            "- 'interview_scheduling': Availability checking, booking slots, rescheduling, cancellations.\n"
+            "- 'outreach': Candidate emails, assessment invites, offer letters.\n"
+            "- 'evaluation': Interview feedback ratings, scorecard summaries, hiring decisions.\n\n"
+            "If the request involves sending formal offer letters or final rejections, set requires_approval=True."
         )
 
         try:
-            decision = self.llm.with_structured_output(RoutingDecision).invoke([
+            plan = self.llm.with_structured_output(MultiStepPlan).invoke([
                 {"role": "system", "content": system_prompt},
-                {"role": "user", "content": f"User Request: {last_user_msg}"}
+                {"role": "user", "content": f"Request: {last_user_msg}"}
             ])
-            next_target = decision.next_agent
+            steps = plan.steps if plan.steps else ["FINISH"]
+            requires_approval = plan.requires_approval
         except Exception:
-            next_target = "FINISH"
+            steps = ["FINISH"]
+            requires_approval = False
 
+        first_step = steps[0] if steps else "FINISH"
         history = list(state.get("agent_history", []))
-        history.append(next_target)
+        history.append(first_step)
 
         return {
             **state,
-            "current_agent": next_target,
-            "agent_history": history
+            "current_agent": first_step,
+            "plan_steps": steps,
+            "current_step_index": 0,
+            "requires_approval": requires_approval,
+            "agent_history": history,
+            "step_results": state.get("step_results", [])
         }
 
     def _register_nodes(self):
-        self.graph.add_node("orchestrator", self.route_intent)
-        self.graph.set_entry_point("orchestrator")
+        self.graph.add_node("planner", self.plan_and_route)
+        self.graph.set_entry_point("planner")
 
     def _wire_flow(self):
-        self.graph.add_conditional_edges("orchestrator", lambda s: s.get("current_agent", "FINISH"), {
+        self.graph.add_conditional_edges("planner", lambda s: s.get("current_agent", "FINISH"), {
             "resume_screening": END,
             "interview_scheduling": END,
             "outreach": END,

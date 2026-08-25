@@ -24,7 +24,7 @@ def get_llm():
 async def orchestrate_agent(req: ChatRequest):
     """
     Master Multi-Agent Orchestrator endpoint:
-    Routes incoming recruiter queries to specialized agents.
+    Routes incoming recruiter queries through multi-step plans and HITL approval checks to specialized sub-agents.
     """
     try:
         llm = get_llm()
@@ -38,6 +38,8 @@ async def orchestrate_agent(req: ChatRequest):
         })
 
         target_agent_name = sup_state.get("current_agent", "FINISH")
+        plan_steps = sup_state.get("plan_steps", [target_agent_name])
+        requires_approval = sup_state.get("requires_approval", False)
 
         if target_agent_name == "resume_screening":
             agent = ResumeScreeningAgent(llm).compile()
@@ -51,7 +53,9 @@ async def orchestrate_agent(req: ChatRequest):
             return ChatResponse(
                 session_id=req.session_id,
                 target_agent="supervisor",
-                response=f"Request received: '{req.message}'. Orchestrator is ready to delegate."
+                response=f"Request received: '{req.message}'. Orchestrator plan: {plan_steps}",
+                plan_steps=plan_steps,
+                requires_approval=requires_approval
             )
 
         agent_state = agent.invoke({
@@ -71,7 +75,9 @@ async def orchestrate_agent(req: ChatRequest):
         return ChatResponse(
             session_id=req.session_id,
             target_agent=target_agent_name,
-            response=str(last_msg)
+            response=str(last_msg),
+            plan_steps=plan_steps,
+            requires_approval=requires_approval
         )
 
     except Exception as e:
@@ -92,7 +98,7 @@ async def stream_agent(req: ChatRequest):
         yield f"data: {json.dumps({'event': 'start', 'session_id': req.session_id})}\n\n"
         await asyncio.sleep(0.1)
 
-        yield f"data: {json.dumps({'event': 'routing', 'status': 'Supervisor analyzing intent...'})}\n\n"
+        yield f"data: {json.dumps({'event': 'routing', 'status': 'Supervisor analyzing multi-step plan...'})}\n\n"
         await asyncio.sleep(0.2)
 
         try:
