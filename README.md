@@ -1,550 +1,254 @@
-# Prismia Backend
+# Prismia Enterprise Multi-Agent Recruitment Framework
 
-> AI-powered recruitment and talent intelligence backend built around agentic workflows.
+> **AI-Powered Multi-Agent Recruitment & Talent Intelligence Backend Engine**
 
-Prismia is an AI-powered backend designed to support modern recruitment workflows through **AI agents, resume intelligence, candidate evaluation, job matching, and automated interview workflows**.
+Prismia is an enterprise-grade, frontend-agnostic **Multi-Agent AI Recruitment System Framework** built with **FastAPI, LangChain, LangGraph, SentenceTransformers, MongoDB, and PostgreSQL**. 
 
-The system combines a Python backend with **FastAPI, MongoDB, LangChain, LangGraph, semantic embeddings, and LLM-powered workflows** to create an extensible foundation for AI-assisted recruitment.
+It serves as a backend framework for recruiting platforms, ATS integrations, AI chatbots, and automated hiring pipelines.
 
 ---
 
-## Overview
+## Technical Architecture Blueprint
 
-Traditional recruitment workflows require recruiters to manually review resumes, compare candidates against job requirements, perform screening, and coordinate interviews.
-
-Prismia explores how these workflows can be augmented with intelligent AI systems.
-
-The backend provides services for:
-
-* Candidate management
-* Job management
-* Resume processing
-* Resume intelligence
-* Candidate-job matching
-* AI-assisted screening
-* Interview workflows
-* Authentication
-* AI agent orchestration
-* Semantic similarity and embeddings
-
-The goal is to move beyond a simple chatbot and build **structured AI workflows that can perform meaningful tasks within an application domain**.
+```text
+                               ┌──────────────────────────────────────────┐
+                               │   Frontend / External ATS / Web Client   │
+                               └─────────────────────┬────────────────────┘
+                                                     │ REST / SSE Streaming / Webhooks
+                                                     ▼
+       ┌───────────────────────────────────────────────────────────────────────────────────────┐
+       │                              API Gateway & Auth Layer                                 │
+       │                       (FastAPI v2.0, Pydantic V2 Schemas)                             │
+       └─────────────────────────────────────┬─────────────────────────────────────────────────┘
+                                             │
+                                             ▼
+       ┌───────────────────────────────────────────────────────────────────────────────────────┐
+       │                         Multi-Agent Orchestration Supervisor                          │
+       │                               (LangGraph State Machine)                               │
+       └───────┬─────────────────┬──────────────────┬──────────────────┬─────────────────┬─────┘
+               │                 │                  │                  │                 │
+               ▼                 ▼                  ▼                  ▼                 ▼
+       ┌───────────────┐ ┌───────────────┐  ┌───────────────┐  ┌───────────────┐ ┌───────────────┐
+       │ Resume        │ │ Sourcing &    │  │ Interview     │  │ Evaluation &  │ │ Onboarding    │
+       │ Intelligence  │ │ Outreach      │  │ Logistics     │  │ Scorecard     │ │ Agent         │
+       │ Agent         │ │ Agent         │  │ Agent         │  │ Agent         │ │               │
+       └───────┬───────┘ └───────┬───────┘  └───────┬───────┘  └───────┬───────┘ └───────┬───────┘
+               │                 │                  │                  │                 │
+               └─────────────────┴─────────┬────────┴──────────────────┴─────────────────┘
+                                           │
+                                           ▼
+       ┌───────────────────────────────────────────────────────────────────────────────────────┐
+       │                         Pluggable Tool & Provider Layer                               │
+       │   - Parsers: PDF, DOCX, CSV                                                           │
+       │   - Vector Embeddings: SentenceTransformers (all-MiniLM-L6-v2)                        │
+       │   - Email & Calendar Adapters: SMTP / Google / Outlook / Mock                          │
+       │   - ATS Adapters: Greenhouse / Lever / Native PG                                      │
+       └───────────────────────────────────┬───────────────────────────────────────────────────┘
+                                           │
+                                           ▼
+       ┌───────────────────────────────────────────────────────────────────────────────────────┐
+       │                        Dual Database Persistence Architecture                         │
+       │  ┌─────────────────────────────────────────┐  ┌────────────────────────────────────┐  │
+       │  │        PostgreSQL (Structured)          │  │        MongoDB (Unstructured)      │  │
+       │  │  - Candidates, Applications, Jobs       │  │  - Raw Resume JSONs & Documents    │  │
+       │  │  - Interviews, Users, Audit Logs        │  │  - Resume Vector Chunks & Embeddings│  │
+       │  │  - Workflow Checkpointing State        │  │  - Unstructured Feedback Notes     │  │
+       │  └─────────────────────────────────────────┘  └────────────────────────────────────┘  │
+       └───────────────────────────────────────────────────────────────────────────────────────┘
+```
 
 ---
 
 ## Key Features
 
-### Candidate Management
+### 1. Dual Database Engine (PostgreSQL + MongoDB)
+- **PostgreSQL**: Manages structured relational data (`Candidates`, `Jobs`, `Applications`, `Interviews`, `Users`) with dialect-agnostic models supporting both SQLite (local dev) and PostgreSQL (production).
+- **MongoDB**: Document database storing raw resume uploads, multi-page text extractions, and `SentenceTransformers` vector embedding chunks.
 
-Prismia provides backend functionality for managing candidate information and recruitment data.
+### 2. Multi-Agent Team (Supervisor Architecture)
+- **Supervisor Orchestrator** ([`app/agents/supervisor.py`](file:///c:/Users/Asim/Desktop/prismia/app/agents/supervisor.py)): Analyzes recruiter intent and dynamically routes requests to worker sub-agents.
+- **Resume Screening Agent** ([`app/agents/resume_screening.py`](file:///c:/Users/Asim/Desktop/prismia/app/agents/resume_screening.py)): Performs vector similarity scoring, skill matching, and candidate ranking.
+- **Interview Scheduling Agent** ([`app/agents/interview_scheduling.py`](file:///c:/Users/Asim/Desktop/prismia/app/agents/interview_scheduling.py)): Checks interviewer availability slots and books interview records.
+- **Outreach Agent** ([`app/agents/outreach.py`](file:///c:/Users/Asim/Desktop/prismia/app/agents/outreach.py)): Drafts candidate outreach, status updates, and formal offer letters.
+- **Evaluation Agent** ([`app/agents/evaluation.py`](file:///c:/Users/Asim/Desktop/prismia/app/agents/evaluation.py)): Collects interview ratings, computes scorecards, and makes hiring recommendations.
 
-Candidate workflows can include:
-
-* Candidate profiles
-* Resume information
-* Skills
-* Experience
-* Education
-* Application information
-* Candidate evaluation
-
----
-
-### Job Management
-
-Recruitment teams can manage job opportunities and their requirements.
-
-Job information can be used by the AI layer to evaluate candidate suitability.
-
-Relevant information includes:
-
-* Job descriptions
-* Required skills
-* Experience requirements
-* Qualifications
-* Job metadata
+### 3. Dual Execution Modes
+- **Mode 1: Automated Background Pipeline (Zero Human Prompts)**: Worker process ([`app/workers/automated_pipeline_worker.py`](file:///c:/Users/Asim/Desktop/prismia/app/workers/automated_pipeline_worker.py)) ingests resumes automatically from Gmail/Google Forms, extracts text, indexes embeddings, and sends status emails in the background.
+- **Mode 2: Interactive Co-Pilot Agent**: Recruiters interact via natural language chat ([`POST /api/v1/agents/orchestrate`](file:///c:/Users/Asim/Desktop/prismia/app/api/v1/endpoints/agents.py)) or Server-Sent Events (SSE) streaming.
 
 ---
 
-### Resume Intelligence
-
-Prismia processes candidate resumes and extracts useful information that can be used throughout the recruitment workflow.
-
-The AI layer can help identify:
-
-* Skills
-* Experience
-* Education
-* Relevant qualifications
-* Candidate strengths
-* Potential matches against job requirements
-
----
-
-### Candidate Matching
-
-Prismia uses semantic representations and AI-assisted analysis to compare candidates against job requirements.
-
-Instead of relying exclusively on keyword matching, the system can use semantic similarity to identify relationships between:
+## Clean Architecture Directory Layout
 
 ```text
-Candidate
-    │
-    ├── Skills
-    ├── Experience
-    ├── Education
-    └── Resume Content
-            │
-            ▼
-      Semantic Representation
-            │
-            ▼
-        Job Requirements
-            │
-            ▼
-      Candidate Matching
-```
-
-This provides a foundation for more intelligent candidate ranking and recommendation workflows.
-
----
-
-## AI Agent Architecture
-
-One of the core goals of Prismia is to explore **agentic AI architecture** rather than treating an LLM as a simple request/response API.
-
-The system uses **LangGraph** to model AI workflows as structured graphs.
-
-A simplified conceptual workflow:
-
-```text
-                    User Request
-                         │
-                         ▼
-                ┌─────────────────┐
-                │ Request / Intent│
-                │    Processing   │
-                └────────┬────────┘
-                         │
-                         ▼
-                ┌─────────────────┐
-                │ Agent Workflow  │
-                │   / LangGraph   │
-                └────────┬────────┘
-                         │
-              ┌──────────┼──────────┐
-              │          │          │
-              ▼          ▼          ▼
-          Candidate     Resume      Job
-          Analysis    Analysis   Analysis
-              │          │          │
-              └──────────┼──────────┘
-                         │
-                         ▼
-                ┌─────────────────┐
-                │ Matching /      │
-                │ Decision Logic   │
-                └────────┬────────┘
-                         │
-                         ▼
-                ┌─────────────────┐
-                │ Structured      │
-                │ AI Response     │
-                └─────────────────┘
-```
-
-LangGraph provides the workflow layer required to represent stateful, multi-step AI processes.
-
-This architecture can be extended with additional agents, tools, validation steps, and domain-specific workflows.
-
----
-
-## Why LangGraph?
-
-LLM applications can become difficult to maintain when complex logic is implemented as a collection of independent prompts.
-
-Prismia uses LangGraph to provide a more structured approach to AI workflows.
-
-This allows the system to model:
-
-* Multiple processing steps
-* Stateful workflows
-* Conditional routing
-* Agent interactions
-* Tool execution
-* Structured outputs
-* Workflow-level control
-
-This makes the AI layer easier to reason about and extend as functionality grows.
-
----
-
-## AI Stack
-
-### LangGraph
-
-Used to orchestrate structured AI workflows and agentic processes.
-
-### LangChain
-
-Used for LLM integration, prompts, tools, embeddings, and AI application components.
-
-### Large Language Models
-
-LLMs are used for tasks such as:
-
-* Resume analysis
-* Candidate evaluation
-* Job understanding
-* Recruitment assistance
-* Natural-language interaction
-
-### Embeddings
-
-Semantic embeddings are used to represent text in vector space and support similarity-based workflows.
-
-### Sentence Transformers
-
-Used for generating semantic representations for text-based matching and analysis.
-
----
-
-## Backend Architecture
-
-Prismia uses a Python-based backend architecture.
-
-```text
-                       Client
-                         │
-                         ▼
-                  ┌─────────────┐
-                  │   FastAPI   │
-                  │     API     │
-                  └──────┬──────┘
-                         │
-             ┌───────────┼───────────┐
-             │           │           │
-             ▼           ▼           ▼
-        Authentication  Services   AI Layer
-                                      │
-                              ┌───────┴───────┐
-                              │               │
-                              ▼               ▼
-                         LangChain       LangGraph
-                              │               │
-                              └───────┬───────┘
-                                      │
-                                      ▼
-                              LLM / Embeddings
-                                      │
-                                      ▼
-                              ┌──────────────┐
-                              │   MongoDB    │
-                              └──────────────┘
-```
-
-The architecture separates API concerns from domain services and AI orchestration, allowing the system to evolve without tightly coupling the entire application to a single AI workflow.
-
----
-
-## Technology Stack
-
-### Backend
-
-* Python
-* FastAPI
-* Pydantic
-* REST APIs
-
-### AI / LLM
-
-* LangChain
-* LangGraph
-* Large Language Models
-* Prompt engineering
-* Structured AI workflows
-
-### Machine Learning
-
-* Sentence Transformers
-* Semantic embeddings
-* Scikit-learn
-* NumPy
-* Pandas
-
-### Database
-
-* MongoDB
-
-### Authentication & Integrations
-
-* JWT-based authentication
-* Google APIs
-* External service integrations
-
-### Development
-
-* Python virtual environments
-* Git
-* REST API tooling
-
----
-
-## Project Structure
-
-A simplified view of the backend architecture:
-
-```text
-prismia-backend/
-│
+prismia/
 ├── app/
 │   ├── api/
-│   │   ├── routes/
-│   │   └── dependencies/
-│   │
-│   ├── agents/
-│   │   ├── graphs/
-│   │   ├── nodes/
-│   │   └── tools/
-│   │
-│   ├── services/
-│   │
-│   ├── models/
-│   │
-│   ├── schemas/
-│   │
+│   │   └── v1/
+│   │       ├── endpoints/
+│   │       │   ├── agents.py       # Orchestrator & SSE streaming
+│   │       │   ├── candidates.py   # Candidate upload & management
+│   │       │   ├── jobs.py         # Job requisitions & JDs
+│   │       │   └── interviews.py   # Interview logistics & feedback
+│   │       └── router.py           # Master API v1 router
 │   ├── core/
-│   │
-│   └── main.py
-│
-├── tests/
-│
-├── requirements.txt
-├── .env.example
-└── README.md
-```
-
-The exact structure may evolve as additional agents and recruitment workflows are introduced.
-
----
-
-## Example AI Workflow
-
-A simplified candidate evaluation workflow can be represented as:
-
-```text
-Resume
-  │
-  ▼
-Resume Processing
-  │
-  ▼
-Information Extraction
-  │
-  ├── Skills
-  ├── Experience
-  ├── Education
-  └── Qualifications
-  │
-  ▼
-Semantic Representation
-  │
-  ▼
-Job Requirement Analysis
-  │
-  ▼
-Candidate / Job Matching
-  │
-  ▼
-AI Evaluation
-  │
-  ▼
-Structured Result
-```
-
-This workflow can be expanded with additional validation, ranking, recommendation, and human-review steps.
-
----
-
-## API
-
-The backend exposes REST APIs through FastAPI.
-
-The API layer is responsible for:
-
-* Authentication
-* Candidate operations
-* Job operations
-* Resume processing
-* AI operations
-* Interview workflows
-* Application data
-
-FastAPI also provides automatic API documentation.
-
-When running locally, interactive API documentation is available through:
-
-```text
-http://localhost:8000/docs
+│   │   ├── config.py               # Dotenv settings & BaseSettings configuration
+│   │   ├── database/
+│   │   │   ├── mongo.py            # MongoDB vector/document store connection
+│   │   │   └── postgres.py         # PostgreSQL / SQLite connection & session
+│   │   └── utils/
+│   │       ├── file_parser.py      # PDF, DOCX, CSV ingestion utilities
+│   │       ├── csv_parser.py       # Candidate CSV header validation
+│   │       ├── embeddings.py       # SentenceTransformers embedding generator
+│   │       └── similarity.py       # Vector cosine similarity utility
+│   ├── models/
+│   │   ├── db_models.py            # Dialect-agnostic SQLAlchemy models
+│   │   └── schemas.py              # Pydantic API Request/Response schemas
+│   ├── agents/
+│   │   ├── base_agent.py           # BaseAgentGraph state machine
+│   │   ├── supervisor.py           # Orchestrator Supervisor Agent
+│   │   ├── resume_screening.py     # Resume Screening Sub-Agent
+│   │   ├── interview_scheduling.py # Interview Scheduling Sub-Agent
+│   │   ├── outreach.py             # Candidate Outreach Sub-Agent
+│   │   └── evaluation.py           # Candidate Evaluation Sub-Agent
+│   ├── services/
+│   │   └── interview_service.py    # Core interview scheduling logic
+│   ├── tools/
+│   │   ├── providers/
+│   │   │   ├── email_provider.py   # Email provider adapter (SMTP / Mock)
+│   │   │   ├── calendar_provider.py# Calendar provider adapter (Google / Outlook / Mock)
+│   │   │   └── ats_provider.py     # ATS data access adapter
+│   │   ├── ingestion_tools.py      # Gmail & Google Forms ingestion tools
+│   │   └── recruitment_tools.py    # LangChain recruitment tools
+│   └── workers/
+│       └── automated_pipeline_worker.py # Background automated ingestion worker
+├── scripts/
+│   └── test_agents.py              # CLI interactive agent runner
+├── main.py                         # FastAPI App Entrypoint
+├── requirements.txt                # System dependencies
+└── .env                            # Environment configuration
 ```
 
 ---
 
-## Getting Started
+## Setup & Installation Guide
 
 ### Prerequisites
+- **Python**: 3.10+ (Recommended Python 3.12)
+- **Database**: MongoDB (Local or MongoDB Atlas) and PostgreSQL (or built-in SQLite fallback)
 
-Install:
-
-* Python 3.10+
-* MongoDB
-* Git
-
-### Clone
-
+### Step 1: Clone & Create Virtual Environment
 ```bash
-git clone https://github.com/AsimAliMurtaza/prismia-backend.git
+git clone https://github.com/AsimAliMurtaza/prismia.git
+cd prismia
 
-cd prismia-backend
-```
-
-### Create a virtual environment
-
-Windows:
-
-```bash
+# Create virtual environment
 python -m venv venv
 
-venv\Scripts\activate
-```
+# Activate virtual environment (Windows)
+.\venv\Scripts\activate
 
-macOS / Linux:
-
-```bash
-python3 -m venv venv
-
+# Activate virtual environment (Linux/Mac)
 source venv/bin/activate
 ```
 
-### Install dependencies
-
+### Step 2: Install Dependencies
 ```bash
 pip install -r requirements.txt
 ```
 
-### Configure environment variables
-
-Create a `.env` file based on the provided environment configuration.
-
-Example:
-
+### Step 3: Configure Environment Variables
+Create a `.env` file in the root directory (copied from `.env.example`):
 ```env
-MONGODB_URI=mongodb://localhost:27017/prismia
+# AI Models
+GROQ_API_KEY=your_groq_api_key_here
+MODEL=llama-3.3-70b-versatile
+MINI_MODEL=llama-3.1-8b-instant
+EMBEDDING_MODEL=all-MiniLM-L6-v2
 
-JWT_SECRET=your-secret
+# Databases
+POSTGRES_DATABASE_URL=sqlite:///./prismia.db
+MONGO_URI=mongodb://localhost:27017/prismia
 
-# AI provider configuration
-# Add required model/API credentials here.
+# Mail Server Config (Optional for Production SMTP)
+SMTP_EMAIL=
+SMTP_PASSWORD=
 
-# Google API configuration where required.
+# Dev Settings
+DEV_MODE=true
 ```
 
-Never commit production credentials or API keys.
+---
 
-### Start the server
+## Running the Application
+
+### 1. Run FastAPI Live Server
+```bash
+python -m uvicorn main:app --reload --host 127.0.0.1 --port 8000
+```
+- **Interactive OpenAPI Documentation**: Open `http://127.0.0.1:8000/docs` in your browser.
+- **Root Health Check**: Open `http://127.0.0.1:8000/`.
+
+### 2. Run Interactive CLI Agent Tester
+To test the multi-agent orchestration directly from your terminal:
+```bash
+python scripts/test_agents.py
+```
+
+### 3. Run Background Automated Pipeline Worker
+To run the automated pipeline worker (polls Gmail & Google Forms and processes applications without human interaction):
+```bash
+python app/workers/automated_pipeline_worker.py
+```
+
+---
+
+## API Documentation & Integration
+
+### 1. Multi-Agent Orchestration REST API
+`POST /api/v1/agents/orchestrate`
+
+**Request Payload:**
+```json
+{
+  "session_id": "session_101",
+  "message": "Screen candidate resumes for Senior Python Engineer role"
+}
+```
+
+**Response Payload:**
+```json
+{
+  "session_id": "session_101",
+  "target_agent": "resume_screening",
+  "response": "Top candidates matching Senior Python Engineer: ...",
+  "status": "success"
+}
+```
+
+### 2. Real-time Agent Output SSE Stream
+`POST /api/v1/agents/stream`
+
+**Frontend SSE Connection Example:**
+```javascript
+const response = await fetch("http://localhost:8000/api/v1/agents/stream", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({
+    session_id: "session_101",
+    message: "Screen candidates for Python role"
+  })
+});
+```
+
+### 3. Bulk Candidate CSV Upload
+`POST /api/v1/candidates/upload`
 
 ```bash
-uvicorn app.main:app --reload
-```
-
-The API should then be available at:
-
-```text
-http://localhost:8000
-```
-
-Interactive API documentation:
-
-```text
-http://localhost:8000/docs
+curl -F "file=@candidates.csv" http://127.0.0.1:8000/api/v1/candidates/upload
 ```
 
 ---
 
-## Engineering Principles
-
-Prismia is being developed around several principles.
-
-### Structured AI
-
-AI functionality should be represented as explicit workflows rather than a collection of disconnected prompts.
-
-### Separation of Concerns
-
-API endpoints, domain services, database access, and AI orchestration should remain independently maintainable.
-
-### Extensible Agent Architecture
-
-New agents, tools, and workflows should be possible without redesigning the entire backend.
-
-### Human-in-the-Loop
-
-AI-generated decisions should be treated as assistance rather than unquestionable authority, particularly in recruitment-related workflows.
-
-### Structured Outputs
-
-AI responses should be converted into predictable structures whenever possible so downstream application logic can consume them reliably.
-
----
-
-## Future Improvements
-
-Potential areas for continued development include:
-
-* Multi-agent recruitment workflows
-* Advanced candidate ranking
-* Improved semantic search
-* Retrieval-Augmented Generation
-* Agent tool calling
-* Human-in-the-loop review
-* Interview intelligence
-* Candidate recommendations
-* Recruitment analytics
-* AI workflow observability
-* Evaluation frameworks for AI outputs
-* Background job processing
-* Improved test coverage
-* Production deployment
-
----
-
-## Project Status
-
-**Active Development**
-
-Prismia is an evolving AI engineering project focused on exploring practical applications of agentic AI within recruitment workflows.
-
-The architecture and AI workflows will continue to evolve as new capabilities are introduced.
-
----
-
-## Author
-
-**Asim Ali Murtaza**
-
-Software Engineer focused on AI engineering and full-stack development.
-
-# Team
-
-**Rida Mushtaq**
-**Rafiya Rehan**
-**Ayesha Shafqat**
-
-* GitHub: https://github.com/AsimAliMurtaza
-* LinkedIn: https://www.linkedin.com/in/asimalimurtaza/
-* Portfolio: https://asimalimurtaza.lovable.app/
-
----
-
-## License
-
-This project is currently under active development. Licensing and contribution guidelines may be added as the project matures.
+## License & Contribution
+Built as an open framework for AI recruitment automation. Contributions and PRs are welcome!
