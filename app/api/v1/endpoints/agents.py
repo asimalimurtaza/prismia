@@ -12,6 +12,7 @@ from app.agents.resume_screening import ResumeScreeningAgent
 from app.agents.interview_scheduling import InterviewSchedulingAgent
 from app.agents.outreach import OutreachAgent
 from app.agents.evaluation import EvaluationAgent
+from app.agents.onboarding import OnboardingAgent
 
 router = APIRouter(prefix="/agents", tags=["AI Agents Orchestration"])
 
@@ -24,7 +25,7 @@ def get_llm():
 async def orchestrate_agent(req: ChatRequest):
     """
     Master Multi-Agent Orchestrator endpoint:
-    Routes incoming recruiter queries through multi-step plans and HITL approval checks to specialized sub-agents.
+    Routes incoming recruiter queries across all 6 specialized recruitment agents.
     """
     try:
         llm = get_llm()
@@ -49,6 +50,8 @@ async def orchestrate_agent(req: ChatRequest):
             agent = OutreachAgent(llm).compile()
         elif target_agent_name == "evaluation":
             agent = EvaluationAgent(llm).compile()
+        elif target_agent_name == "onboarding":
+            agent = OnboardingAgent(llm).compile()
         else:
             return ChatResponse(
                 session_id=req.session_id,

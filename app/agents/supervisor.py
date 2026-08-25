@@ -9,7 +9,7 @@ class MultiStepPlan(BaseModel):
     summary: str = Field(..., description="Brief summary of the plan")
     steps: List[str] = Field(
         ...,
-        description="Ordered list of agent steps to execute: 'resume_screening', 'interview_scheduling', 'outreach', 'evaluation'"
+        description="Ordered list of agent steps to execute: 'resume_screening', 'interview_scheduling', 'outreach', 'evaluation', 'onboarding'"
     )
     requires_approval: bool = Field(
         False,
@@ -33,7 +33,7 @@ class RecruitmentSupervisor:
     """
     Supervisor Orchestrator Agent:
     Parses complex recruiter goals, builds multi-step execution plans, enforces Human-In-The-Loop (HITL) approval checkpoints,
-    and coordinates worker sub-agents.
+    and coordinates worker sub-agents across all 6 recruitment lifecycle domains.
     """
     def __init__(self, llm: BaseChatModel):
         self.llm = llm
@@ -59,8 +59,9 @@ class RecruitmentSupervisor:
             "Available Agents:\n"
             "- 'resume_screening': Bulk resume parsing, vector screening, skill gap analysis, candidate ranking.\n"
             "- 'interview_scheduling': Availability checking, booking slots, rescheduling, cancellations.\n"
-            "- 'outreach': Candidate emails, assessment invites, offer letters.\n"
-            "- 'evaluation': Interview feedback ratings, scorecard summaries, hiring decisions.\n\n"
+            "- 'outreach': Candidate emails, assessment invites, e-signatures, offer letters.\n"
+            "- 'evaluation': Interview feedback ratings, scorecard summaries, hiring recommendations, stage auto-advance.\n"
+            "- 'onboarding': Onboarding checklists, welcome packages, new hire progress tracking.\n\n"
             "If the request involves sending formal offer letters or final rejections, set requires_approval=True."
         )
 
@@ -99,6 +100,7 @@ class RecruitmentSupervisor:
             "interview_scheduling": END,
             "outreach": END,
             "evaluation": END,
+            "onboarding": END,
             "FINISH": END
         })
 

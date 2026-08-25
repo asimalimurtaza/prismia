@@ -1,6 +1,6 @@
 """
-Prismia Multi-Agent System Interactive CLI Tester
-Run this script to test multi-step plan execution, HITL approval checks, skill gap analysis, and interview tools!
+Prismia Multi-Agent System Interactive CLI Tester (Agents 1 - 6)
+Run this script to test multi-step plan execution, email templates, SMS, scorecards, and onboarding checklists!
 """
 
 import sys
@@ -15,6 +15,7 @@ from app.agents.resume_screening import ResumeScreeningAgent
 from app.agents.interview_scheduling import InterviewSchedulingAgent
 from app.agents.outreach import OutreachAgent
 from app.agents.evaluation import EvaluationAgent
+from app.agents.onboarding import OnboardingAgent
 from langchain_groq import ChatGroq
 
 
@@ -23,9 +24,9 @@ def get_llm():
 
 
 def main():
-    print("=" * 70)
-    print("  PRISMIA ADVANCED MULTI-AGENT RECRUITMENT TESTER (AGENTS 1-3)")
-    print("=" * 70)
+    print("=" * 75)
+    print("  PRISMIA COMPLETE MULTI-AGENT RECRUITMENT SYSTEM TESTER (AGENTS 1 - 6)")
+    print("=" * 75)
 
     init_db()
     llm = get_llm()
@@ -34,18 +35,20 @@ def main():
     print("[OK] System initialized. Type your query below (or 'exit' to quit).\n")
 
     sample_queries = [
-        "1. Analyze skill gap for resume skills: ['Python', 'FastAPI'] vs required: ['Python', 'FastAPI', 'Kubernetes', 'AWS']",
-        "2. Calculate composite candidate score: vector score 88, candidate exp 5 yrs vs required 3 yrs, master's degree",
-        "3. Auto shortlist top candidates with match score >= 80",
-        "4. Check available interview slots for interviewer hr@example.com for 2026-09-01",
-        "5. Book interview for application app_101 with interviewer hr@example.com for candidate alice@example.com at 2026-09-01T10:00:00",
-        "6. Reschedule interview ID int_123 to 2026-09-02T14:00:00",
-        "7. Cancel interview ID int_123 with reason 'Candidate requested date change'"
+        "1. Render and send HTML email template 'offer_letter' for candidate alice@example.com",
+        "2. Send SMS interview reminder to candidate phone +15551234567",
+        "3. Generate e-signature offer link for candidate bob@example.com for Python Dev salary $130,000",
+        "4. Aggregate multi-interviewer feedback for application app_101",
+        "5. Analyze feedback sentiment for notes: 'Candidate was excellent, passed coding challenge with strong scores'",
+        "6. Auto advance candidate stage for application app_101 based on average rating",
+        "7. Generate onboarding checklist for candidate Carol Danvers for application app_202",
+        "8. Track onboarding progress for application app_202",
+        "9. Send welcome package email to carol@example.com for start date 2026-09-15"
     ]
     print("Sample queries to try:")
     for sq in sample_queries:
         print(f"  • {sq}")
-    print("-" * 70)
+    print("-" * 75)
 
     session_counter = 1
     while True:
@@ -71,7 +74,7 @@ def main():
             plan_steps = sup_state.get("plan_steps", [target])
             approval = sup_state.get("requires_approval", False)
 
-            print(f"[2. Plan Extracted] Target Steps: {plan_steps} | HITL Approval Required: {approval}")
+            print(f"[2. Plan Extracted] Target Agent: '{target}' | Steps: {plan_steps} | HITL Approval Required: {approval}")
 
             if target == "resume_screening":
                 agent = ResumeScreeningAgent(llm).compile()
@@ -81,6 +84,8 @@ def main():
                 agent = OutreachAgent(llm).compile()
             elif target == "evaluation":
                 agent = EvaluationAgent(llm).compile()
+            elif target == "onboarding":
+                agent = OnboardingAgent(llm).compile()
             else:
                 print(f"[Result] Plan: {plan_steps}. Orchestrator ready.")
                 continue
