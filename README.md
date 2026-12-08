@@ -542,6 +542,7 @@ Software Engineer focused on AI engineering and full-stack development.
 * GitHub: https://github.com/AsimAliMurtaza
 * LinkedIn: https://www.linkedin.com/in/asimalimurtaza/
 * Portfolio: https://asimalimurtaza.lovable.app/
+* Homepage: https://bitcloudstudios.com
 
 ---
 
